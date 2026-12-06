@@ -290,7 +290,7 @@ class Groq(Provider):
 
     def complete(self, system: str, prompt: str) -> str:
         t0 = time.time()
-        print(f"[forge]   -> {self.model} ({len(prompt)} chars) ...", flush=True)
+        print(f"[forge]   -> {self.model} via {self.BASE.split('/')[2]} ({len(prompt)} chars) ...", flush=True)
         try:
             room = self.room(system, prompt)
             try:
