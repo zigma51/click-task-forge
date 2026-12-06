@@ -47,7 +47,7 @@ python -m taskforge.report runs/main/forge_report.json     # writes runs/main/RE
 
 # 4. tests of the factory itself, and harbor lint
 python -m pytest tests -q
-pip install harbor==0.25.0 && harbor lint --ignore shared-verifier runs/main/tasks/*
+pip install harbor==0.25.0 && harbor lint --ignore shared-verifier runs/final/tasks/*
 ```
 
 `make all` runs steps 3 and 4. A `Dockerfile` for the factory itself is included (`docker build -t taskforge .`).
@@ -66,8 +66,8 @@ endpoint, see TECHNICAL.md.
 ## Running a generated task with Harbor
 
 ```bash
-harbor run -p runs/main/tasks/byte-size-type -a nop    -k 1 -o jobs --no-delete -y   # expect reward 0.0
-harbor run -p runs/main/tasks/byte-size-type -a oracle -k 1 -o jobs --no-delete -y   # expect reward 1.0
+harbor run -p runs/final/tasks/exclusive-options -a nop    -k 1 -o jobs --no-delete -y   # expect reward 0.0
+harbor run -p runs/final/tasks/exclusive-options -a oracle -k 1 -o jobs --no-delete -y   # expect reward 1.0
 ```
 
 See `VALIDATION.md` for exactly what has and has not been executed (**Docker was not available where this was built**).
@@ -103,7 +103,15 @@ Model-generated tasks take precedence in selection; recipes are the keyless fall
 
 ### Combining recorded runs
 
+How `runs/final` was built. The model-only run (`runs/llm/tasks8`) is not in the repo; its two packages are inside `runs/final/tasks`, and the hybrid run is in `runs/hybrid/`. Rerun this only with your own runs:
+
 ```bash
 python -m taskforge assemble --repo ../click-upstream --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 \
   --from runs/llm/tasks8 runs/llm/tasks10 --out runs/final --python "$(which python)" --count 5 --min-model 4
 ```
+
+## Known limits for reviewers
+
+* `harbor run` (Docker) was not executed by the authors: the nop/oracle matrix was emulated with each package's own `tests/verify.py`; `harbor lint` is clean.
+* The root `Dockerfile` and `Makefile` were not built or run by the authors.
+* The model stage needs your own API key and is non-deterministic; the recipe stage needs no key.
