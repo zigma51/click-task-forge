@@ -1,0 +1,60 @@
+# Validation evidence
+
+Run: `python -m taskforge run ...` on pallets/click `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1` (8.5.1), Python 3.13.
+Full machine-readable record: `runs/main/forge_report.json`; rendered table and surviving mutants: `runs/main/REPORT.md`.
+
+## What was executed
+
+| check | result |
+|---|---|
+| baseline click suite at the pinned commit | 2434 passed, 24 skipped, 1 xfailed |
+| 6 candidates proposed (5 recipes) | 5 accepted, 1 rejected (`frequency-type`: mutation kill rate 0.75 < 0.85, see below) |
+| reference solution passes its feature tests and every existing test | all 5 selected tasks |
+| feature tests on the untouched baseline | fail (0 to 2 "unchanged behaviour" guard tests per task are green on the baseline by design) |
+| **nop** (verifier on the unchanged repo) | reward **0.0** for all 5 |
+| **oracle** (verifier after `git apply solution.patch`) | reward **1.0** for all 5 |
+| mutation testing | `byte-size-type` 25/27, `unique-multiple-option` 12/12, `group-abbreviations` 12/14, `option-help-groups` 5/5, `prompt-max-attempts` 14/14 |
+| clarity lint, novelty check | pass for all 5 |
+| `harbor lint --ignore shared-verifier runs/main/tasks/*` (Harbor 0.25.0) | no findings |
+| unit tests of the factory (`pytest tests`) | 11 passed |
+
+### Negative control (a wrong solution must not score 1.0)
+
+One line of each reference patch is mutated and the shipped verifier is run on the result (`scripts/negative_control.py`):
+
+| task | mutated line | feature tests passed | regressions | reward |
+|---|---|---|---|---|
+| byte-size-type | `src/click/types.py:858` | 88/89 | 0 | 0.989 |
+| group-abbreviations | `src/click/core.py:2122` | 20/24 | 0 | 0.833 |
+| option-help-groups | `src/click/core.py:1304` | 3/13 | 11 | 0.000 |
+| prompt-max-attempts | `src/click/termui.py:276` | 14/21 | 3 | 0.000 |
+| unique-multiple-option | `src/click/core.py:3704` | 14/25 | 0 | 0.560 |
+
+Reward is partial when only feature tests fail and 0.0 as soon as an existing test fails, as specified.
+
+### Failure cases and manual fixes (documented as required)
+
+Development of the factory itself produced these rejections, each caught by a gate:
+
+* `byte-size-type`, first version: importing `re` and `fractions` at module level broke click's `tests/test_imports.py::test_light_imports`
+  (**no_regressions** gate). Fix: lazy imports inside `convert()` in the reference solution.
+* `group-abbreviations`: a feature test asserted the wrong wording of click's existing "No such option" message (oracle gate). Fix: the test.
+* First clarity-lint version flagged text produced by the tests themselves (for example `ran add`); the lint now ignores strings
+  the test file defines and pre-existing click messages.
+* The first mutation operator set produced zero mutants for `option-help-groups` (score `None`, gate failed); control-flow operators
+  (`if` negation, loop reversal, statement deletion, `return None`) were added.
+* `frequency-type` (current run): survivors show the passthrough branch for `int` values is untested
+  (`return value` -> `return None`, `>= 0` boundary). Rejected rather than patched, which is the factory's intended behaviour.
+* Surviving mutants in selected tasks are listed in `runs/main/REPORT.md`; the two in `group-abbreviations` (`matches.sort()` deletion,
+  loop reversal) are equivalent mutants (`list_commands` is already sorted, and the final `sort()` makes the loop order irrelevant).
+
+## What was NOT executed (honest limitations)
+
+* **No Docker daemon was available in the build environment**, so `harbor run` (nop and oracle, with the Dockerfile build) was never run.
+  The nop/oracle numbers above come from running the package's own `tests/verify.py` (the file `test.sh` calls) against local checkouts
+  with the same pinned commit and Python 3.13. The Dockerfile follows the Harbor layout (`/app`, `/tests`, `/solution`, `/logs/verifier`)
+  and passes `harbor lint`, but has not been built. Please run the two `harbor run` commands in the README where Docker is available.
+* No LLM agent was run against the tasks, so task difficulty (pass rate) is not measured; the `difficulty` tag is the recipe author's estimate.
+* The baseline was run on one Python version (3.13); the container uses `python:3.13-slim`.
+* Mutation operators are text-level and the mutants that remain are not classified as equivalent automatically.
+* `harbor lint` rule `shared-verifier` is ignored on purpose: tests must run in the agent's container to check the agent's edits to `/app`.

@@ -1,0 +1,29 @@
+schema_version = "1.4"
+source = "click-task-forge"
+
+[task]
+name = "click-task-forge/byte-size-type"
+description = "ByteSize parameter type"
+
+[metadata]
+repository = "pallets/click"
+base_commit = "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+track = "coding-task-factory"
+recipe = "quantity-type"
+subsystem = "types"
+difficulty = "medium"
+task_type = "feature"
+fail_to_pass = 89
+pass_to_pass = 2434
+tags = ["python", "click", "feature"]
+
+[verifier]
+timeout_sec = 900.0
+
+[agent]
+timeout_sec = 1800.0
+
+[environment]
+build_timeout_sec = 900.0
+cpus = 2
+memory_mb = 4096

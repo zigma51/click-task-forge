@@ -1,0 +1,61 @@
+# Click Task Forge: automated Harbor task factory for `pallets/click` (Track 1)
+
+Generates **five distinct feature-implementation tasks** from one repository
+([`pallets/click`](https://github.com/pallets/click), pinned to `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`, version 8.5.1)
+and packages each as a Harbor 0.25.x task (`task.toml`, `instruction.md`, `environment/Dockerfile`, `tests/`, `solution/`).
+Every task goes through gates (reference solution, no regressions, tests fail on the baseline, mutation testing,
+clarity lint, novelty check) and is validated with the nop / oracle matrix before it is accepted.
+
+| task | subsystem | what the agent must build | feature tests | mutation kill rate |
+|---|---|---|---|---|
+| `byte-size-type` | types | `click.ByteSize(binary=False)` parameter type (SI/IEC units, exact arithmetic) | 89 | 25/27 |
+| `unique-multiple-option` | parameters | `Option(multiple=True, unique=True / "error")` | 25 | 12/12 |
+| `group-abbreviations` | commands | `Group(allow_abbrev=True)` unique-prefix subcommands | 24 | 12/14 |
+| `option-help-groups` | help | `Option(help_group=...)` headings in `--help` | 13 | 5/5 |
+| `prompt-max-attempts` | prompts | `click.prompt(max_attempts=)` and `Option(prompt_max_attempts=)` | 21 | 14/14 |
+
+No bug fixes, no modified starting repo (the factory only ever edits throw-away checkouts to build the reference patch),
+and none of the features exist upstream (checked against upstream HEAD and history at generation time).
+
+## Quick start
+
+```bash
+# 1. a local clone of click (any depth, needs the baseline commit and origin/main for the novelty check)
+git clone https://github.com/pallets/click.git /tmp/click
+
+# 2. environment: python >= 3.10, pytest 9.2.0, click's own requirements
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt && pip install -e /tmp/click
+
+# 3. run the factory (about 2 minutes, no network and no API key needed after the clone)
+python -m taskforge run --repo /tmp/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 \
+       --out runs/main/tasks --python "$(which python)"
+python -m taskforge.report runs/main/forge_report.json     # writes runs/main/REPORT.md
+
+# 4. tests of the factory itself, and harbor lint
+python -m pytest tests -q
+pip install harbor==0.25.0 && harbor lint --ignore shared-verifier runs/main/tasks/*
+```
+
+`make all` runs steps 3 and 4. A `Dockerfile` for the factory itself is included (`docker build -t taskforge .`).
+
+## Running a generated task with Harbor
+
+```bash
+harbor run -p runs/main/tasks/byte-size-type -a nop    -k 1 -o jobs --no-delete -y   # expect reward 0.0
+harbor run -p runs/main/tasks/byte-size-type -a oracle -k 1 -o jobs --no-delete -y   # expect reward 1.0
+```
+
+See `VALIDATION.md` for exactly what has and has not been executed (**Docker was not available where this was built**).
+
+## Layout
+
+```
+taskforge/            the factory (recipes, analyzer, gates, packaging, pipeline, CLI, report)
+taskforge/recipes/    five recipe modules: reference edits + instruction text + feature tests per feature
+taskforge/assets/verify.py   verifier shipped inside every task (/tests/verify.py)
+runs/main/tasks/      the five generated Harbor task packages (sample output)
+runs/main/            forge_report.json, REPORT.md, negative_control.json (validation evidence)
+tests/                unit tests for the factory
+TECHNICAL.md  VALIDATION.md  docs/
+```

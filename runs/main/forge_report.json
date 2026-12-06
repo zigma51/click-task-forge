@@ -1,0 +1,446 @@
+{
+  "repository": "pallets/click",
+  "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+  "baseline_suite": {
+    "passed": 2434,
+    "skipped": 24,
+    "xfailed": 1
+  },
+  "requested": 5,
+  "selected": [
+    "group-abbreviations",
+    "prompt-max-attempts",
+    "byte-size-type",
+    "unique-multiple-option",
+    "option-help-groups"
+  ],
+  "skipped_recipes": [],
+  "candidates": [
+    {
+      "task_id": "byte-size-type",
+      "recipe": "quantity-type",
+      "subsystem": "types",
+      "difficulty": "medium",
+      "behaviours": [
+        "unit-parsing",
+        "exact-arithmetic",
+        "type-validation",
+        "binary-flag"
+      ],
+      "gates": {
+        "oracle_feature_tests": true,
+        "feature_tests_fail_on_baseline": true,
+        "no_regressions": true,
+        "mutation_score": true,
+        "clarity": true,
+        "novelty": true
+      },
+      "accepted": true,
+      "reasons": [],
+      "patch": {
+        "files": [
+          "src/click/__init__.py",
+          "src/click/types.py"
+        ],
+        "added_lines": 72
+      },
+      "fail_to_pass": 89,
+      "green_on_baseline": 0,
+      "mutation": {
+        "total": 27,
+        "killed": 25,
+        "score": 0.926,
+        "survivors": [
+          {
+            "file": "src/click/types.py",
+            "line": 856,
+            "operator": "and->or",
+            "original": "if len(unit) == 1 and unit in self._EXPONENTS:",
+            "mutated": "if len(unit) == 1 or unit in self._EXPONENTS:"
+          },
+          {
+            "file": "src/click/types.py",
+            "line": 842,
+            "operator": "zero->one",
+            "original": "_EXPONENTS: t.ClassVar[dict[str, int]] = {\"\": 0, \"k\": 1, \"m\": 2, \"g\": 3, \"t\": 4, \"p\": 5}",
+            "mutated": "_EXPONENTS: t.ClassVar[dict[str, int]] = {\"\": 1, \"k\": 1, \"m\": 2, \"g\": 3, \"t\": 4, \"p\": 5}"
+          }
+        ]
+      },
+      "clarity": {
+        "ok": true,
+        "problems": []
+      },
+      "novelty": {
+        "ok": true,
+        "hits": [],
+        "checked_revs": {
+          "base": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+          "upstream": "08b803cf32ceb2ae6a772c62d5da42757a897d44"
+        }
+      },
+      "validation": {
+        "nop_reward": 0.0,
+        "oracle_reward": 1.0,
+        "ok": true,
+        "oracle_report": {
+          "fail_to_pass_total": 89,
+          "fail_to_pass_passed": 89,
+          "pass_to_pass_total": 2434,
+          "n_regressions": 0
+        },
+        "nop_report": {
+          "fail_to_pass_total": 89,
+          "fail_to_pass_passed": 0,
+          "n_regressions": 0
+        }
+      }
+    },
+    {
+      "task_id": "frequency-type",
+      "recipe": "quantity-type",
+      "subsystem": "types",
+      "difficulty": "easy",
+      "behaviours": [
+        "unit-parsing",
+        "exact-arithmetic",
+        "type-validation"
+      ],
+      "gates": {
+        "oracle_feature_tests": true,
+        "feature_tests_fail_on_baseline": true,
+        "no_regressions": true,
+        "mutation_score": false,
+        "clarity": true,
+        "novelty": true
+      },
+      "accepted": false,
+      "reasons": [
+        "mutation score 0.75 < 0.85"
+      ],
+      "patch": {
+        "files": [
+          "src/click/__init__.py",
+          "src/click/types.py"
+        ],
+        "added_lines": 52
+      },
+      "fail_to_pass": 25,
+      "green_on_baseline": 0,
+      "mutation": {
+        "total": 12,
+        "killed": 9,
+        "score": 0.75,
+        "survivors": [
+          {
+            "file": "src/click/types.py",
+            "line": 847,
+            "operator": "zero->one",
+            "original": "if isinstance(value, int) and not isinstance(value, bool) and value >= 0:",
+            "mutated": "if isinstance(value, int) and not isinstance(value, bool) and value >= 1:"
+          },
+          {
+            "file": "src/click/types.py",
+            "line": 847,
+            "operator": "ge->gt",
+            "original": "if isinstance(value, int) and not isinstance(value, bool) and value >= 0:",
+            "mutated": "if isinstance(value, int) and not isinstance(value, bool) and value > 0:"
+          },
+          {
+            "file": "src/click/types.py",
+            "line": 848,
+            "operator": "return-none",
+            "original": "return value",
+            "mutated": "return None"
+          }
+        ]
+      },
+      "clarity": {
+        "ok": true,
+        "problems": []
+      },
+      "novelty": {
+        "ok": true,
+        "hits": [],
+        "checked_revs": {
+          "base": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+          "upstream": "08b803cf32ceb2ae6a772c62d5da42757a897d44"
+        }
+      }
+    },
+    {
+      "task_id": "unique-multiple-option",
+      "recipe": "unique-multiple",
+      "subsystem": "parameters",
+      "difficulty": "medium",
+      "behaviours": [
+        "value-deduplication",
+        "post-conversion-comparison",
+        "error-mode",
+        "declaration-validation"
+      ],
+      "gates": {
+        "oracle_feature_tests": true,
+        "feature_tests_fail_on_baseline": true,
+        "no_regressions": true,
+        "mutation_score": true,
+        "clarity": true,
+        "novelty": true
+      },
+      "accepted": true,
+      "reasons": [],
+      "patch": {
+        "files": [
+          "src/click/core.py"
+        ],
+        "added_lines": 34
+      },
+      "fail_to_pass": 25,
+      "green_on_baseline": 0,
+      "mutation": {
+        "total": 12,
+        "killed": 12,
+        "score": 1.0,
+        "survivors": []
+      },
+      "clarity": {
+        "ok": true,
+        "problems": []
+      },
+      "novelty": {
+        "ok": true,
+        "hits": [],
+        "checked_revs": {
+          "base": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+          "upstream": "08b803cf32ceb2ae6a772c62d5da42757a897d44"
+        }
+      },
+      "validation": {
+        "nop_reward": 0.0,
+        "oracle_reward": 1.0,
+        "ok": true,
+        "oracle_report": {
+          "fail_to_pass_total": 25,
+          "fail_to_pass_passed": 25,
+          "pass_to_pass_total": 2434,
+          "n_regressions": 0
+        },
+        "nop_report": {
+          "fail_to_pass_total": 25,
+          "fail_to_pass_passed": 0,
+          "n_regressions": 0
+        }
+      }
+    },
+    {
+      "task_id": "group-abbreviations",
+      "recipe": "group-abbreviations",
+      "subsystem": "commands",
+      "difficulty": "hard",
+      "behaviours": [
+        "prefix-resolution",
+        "ambiguity-error",
+        "hidden-command-rule",
+        "chain-interaction",
+        "token-normalisation"
+      ],
+      "gates": {
+        "oracle_feature_tests": true,
+        "feature_tests_fail_on_baseline": true,
+        "no_regressions": true,
+        "mutation_score": true,
+        "clarity": true,
+        "novelty": true
+      },
+      "accepted": true,
+      "reasons": [],
+      "patch": {
+        "files": [
+          "src/click/core.py"
+        ],
+        "added_lines": 27
+      },
+      "fail_to_pass": 24,
+      "green_on_baseline": 1,
+      "mutation": {
+        "total": 14,
+        "killed": 12,
+        "score": 0.857,
+        "survivors": [
+          {
+            "file": "src/click/core.py",
+            "line": 2117,
+            "operator": "stmt-delete",
+            "original": "matches.sort()",
+            "mutated": "pass"
+          },
+          {
+            "file": "src/click/core.py",
+            "line": 2108,
+            "operator": "for-reverse",
+            "original": "for name in self.list_commands(ctx):",
+            "mutated": "for name in reversed(list(self.list_commands(ctx))):"
+          }
+        ]
+      },
+      "clarity": {
+        "ok": true,
+        "problems": []
+      },
+      "novelty": {
+        "ok": true,
+        "hits": [],
+        "checked_revs": {
+          "base": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+          "upstream": "08b803cf32ceb2ae6a772c62d5da42757a897d44"
+        }
+      },
+      "validation": {
+        "nop_reward": 0.0,
+        "oracle_reward": 1.0,
+        "ok": true,
+        "oracle_report": {
+          "fail_to_pass_total": 24,
+          "fail_to_pass_passed": 24,
+          "pass_to_pass_total": 2434,
+          "n_regressions": 0
+        },
+        "nop_report": {
+          "fail_to_pass_total": 24,
+          "fail_to_pass_passed": 0,
+          "n_regressions": 0
+        }
+      }
+    },
+    {
+      "task_id": "option-help-groups",
+      "recipe": "option-help-groups",
+      "subsystem": "help",
+      "difficulty": "medium",
+      "behaviours": [
+        "help-rendering",
+        "section-ordering",
+        "hidden-option-rule",
+        "group-and-command-help"
+      ],
+      "gates": {
+        "oracle_feature_tests": true,
+        "feature_tests_fail_on_baseline": true,
+        "no_regressions": true,
+        "mutation_score": true,
+        "clarity": true,
+        "novelty": true
+      },
+      "accepted": true,
+      "reasons": [],
+      "patch": {
+        "files": [
+          "src/click/core.py"
+        ],
+        "added_lines": 12
+      },
+      "fail_to_pass": 13,
+      "green_on_baseline": 1,
+      "mutation": {
+        "total": 5,
+        "killed": 5,
+        "score": 1.0,
+        "survivors": []
+      },
+      "clarity": {
+        "ok": true,
+        "problems": []
+      },
+      "novelty": {
+        "ok": true,
+        "hits": [],
+        "checked_revs": {
+          "base": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+          "upstream": "08b803cf32ceb2ae6a772c62d5da42757a897d44"
+        }
+      },
+      "validation": {
+        "nop_reward": 0.0,
+        "oracle_reward": 1.0,
+        "ok": true,
+        "oracle_report": {
+          "fail_to_pass_total": 13,
+          "fail_to_pass_passed": 13,
+          "pass_to_pass_total": 2434,
+          "n_regressions": 0
+        },
+        "nop_report": {
+          "fail_to_pass_total": 13,
+          "fail_to_pass_passed": 0,
+          "n_regressions": 0
+        }
+      }
+    },
+    {
+      "task_id": "prompt-max-attempts",
+      "recipe": "prompt-max-attempts",
+      "subsystem": "prompts",
+      "difficulty": "hard",
+      "behaviours": [
+        "interactive-retry-limit",
+        "confirmation-interaction",
+        "error-escalation",
+        "option-prompt-integration"
+      ],
+      "gates": {
+        "oracle_feature_tests": true,
+        "feature_tests_fail_on_baseline": true,
+        "no_regressions": true,
+        "mutation_score": true,
+        "clarity": true,
+        "novelty": true
+      },
+      "accepted": true,
+      "reasons": [],
+      "patch": {
+        "files": [
+          "src/click/core.py",
+          "src/click/termui.py"
+        ],
+        "added_lines": 29
+      },
+      "fail_to_pass": 21,
+      "green_on_baseline": 2,
+      "mutation": {
+        "total": 14,
+        "killed": 14,
+        "score": 1.0,
+        "survivors": []
+      },
+      "clarity": {
+        "ok": true,
+        "problems": []
+      },
+      "novelty": {
+        "ok": true,
+        "hits": [],
+        "checked_revs": {
+          "base": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+          "upstream": "08b803cf32ceb2ae6a772c62d5da42757a897d44"
+        }
+      },
+      "validation": {
+        "nop_reward": 0.0,
+        "oracle_reward": 1.0,
+        "ok": true,
+        "oracle_report": {
+          "fail_to_pass_total": 21,
+          "fail_to_pass_passed": 21,
+          "pass_to_pass_total": 2434,
+          "n_regressions": 0
+        },
+        "nop_report": {
+          "fail_to_pass_total": 21,
+          "fail_to_pass_passed": 0,
+          "n_regressions": 0
+        }
+      }
+    }
+  ],
+  "elapsed_sec": 107.7
+}

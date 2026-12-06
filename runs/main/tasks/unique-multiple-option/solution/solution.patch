@@ -1,0 +1,66 @@
+diff --git a/src/click/core.py b/src/click/core.py
+index e4b6b57..339a471 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -2999,6 +2999,7 @@ class Option(Parameter):
+         show_choices: bool = True,
+         show_envvar: bool = False,
+         deprecated: bool | str = False,
++        unique: bool | t.Literal["error"] = False,
+         **attrs: t.Any,
+     ) -> None:
+         super().__init__(
+@@ -3053,6 +3054,7 @@ class Option(Parameter):
+         self.show_default = show_default
+         self.show_choices = show_choices
+         self.show_envvar = show_envvar
++        self.unique = unique
+ 
+         # Phase 5: validate. Raises on illegal kwarg combinations.
+         self._validate(prompt, deprecated)
+@@ -3191,6 +3193,10 @@ class Option(Parameter):
+             raise TypeError("Secondary flag is not valid for non-boolean flag.")
+         if self.is_bool_flag and self.hide_input and self.prompt is not None:
+             raise TypeError("'prompt' with 'hide_input' is not valid for boolean flag.")
++        if self.unique not in (False, True, "error"):
++            raise TypeError("'unique' must be True, False or 'error'.")
++        if self.unique and not self.multiple:
++            raise TypeError("'unique' is only valid with 'multiple=True'.")
+         if self.count:
+             if self.multiple:
+                 raise TypeError("'count' is not valid with 'multiple'.")
+@@ -3680,6 +3686,34 @@ class Option(Parameter):
+ 
+         return value, source
+ 
++    def type_cast_value(self, ctx: Context, value: t.Any) -> t.Any:
++        """Convert the values, then apply :attr:`unique` to a ``multiple`` option.
++
++        .. versionchanged:: 8.6
++            Added the ``unique`` setting.
++        """
++        value = super().type_cast_value(ctx, value)
++
++        if not self.unique or value is None:
++            return value
++
++        seen: list[t.Any] = []
++
++        for item in value:
++            if item in seen:
++                if self.unique == "error":
++                    raise BadParameter(
++                        _("Duplicate value: {value!r}.").format(value=item),
++                        ctx=ctx,
++                        param=self,
++                    )
++
++                continue
++
++            seen.append(item)
++
++        return tuple(seen)
++
+     def process_value(self, ctx: Context, value: t.Any) -> t.Any:
+         # process_value has to be overridden on Options in order to capture
+         # `value == UNSET` cases before `type_cast_value()` gets called.

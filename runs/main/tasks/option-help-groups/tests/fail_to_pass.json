@@ -1,0 +1,15 @@
+[
+ "tests/test_forge_option_help_groups.py::test_attribute",
+ "tests/test_forge_option_help_groups.py::test_decorator_and_arguments",
+ "tests/test_forge_option_help_groups.py::test_empty_string_means_ungrouped",
+ "tests/test_forge_option_help_groups.py::test_entries_are_formatted_like_normal_entries",
+ "tests/test_forge_option_help_groups.py::test_group_names_are_case_sensitive_and_verbatim",
+ "tests/test_forge_option_help_groups.py::test_group_order_is_first_use_order",
+ "tests/test_forge_option_help_groups.py::test_grouped_options_get_their_own_sections",
+ "tests/test_forge_option_help_groups.py::test_groups_come_before_commands_section",
+ "tests/test_forge_option_help_groups.py::test_help_option_stays_in_options_even_if_everything_else_is_grouped",
+ "tests/test_forge_option_help_groups.py::test_hidden_options_are_omitted_and_empty_groups_vanish",
+ "tests/test_forge_option_help_groups.py::test_info_dict_unchanged",
+ "tests/test_forge_option_help_groups.py::test_option_behaviour_unchanged",
+ "tests/test_forge_option_help_groups.py::test_sections_are_formatted_like_options_section"
+]

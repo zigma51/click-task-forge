@@ -1,0 +1,94 @@
+diff --git a/src/click/__init__.py b/src/click/__init__.py
+index a34ab02..2399bb3 100644
+--- a/src/click/__init__.py
++++ b/src/click/__init__.py
+@@ -54,6 +54,7 @@ from .termui import secho as secho
+ from .termui import style as style
+ from .termui import unstyle as unstyle
+ from .types import BOOL as BOOL
++from .types import ByteSize as ByteSize
+ from .types import Choice as Choice
+ from .types import DateTime as DateTime
+ from .types import File as File
+diff --git a/src/click/types.py b/src/click/types.py
+index b6e98a9..7bef1c8 100644
+--- a/src/click/types.py
++++ b/src/click/types.py
+@@ -816,6 +816,77 @@ class FloatRange(_NumberRangeBase[float, float], FloatParamType):
+         raise RuntimeError("Clamping is not supported for open bounds.")
+ 
+ 
++class ByteSize(ParamType[int, "str | int"]):
++    """Converts a human readable size such as ``10MB`` or ``1.5GiB`` to an
++    integer number of bytes.
++
++    The value is a non-negative number, optionally followed by a unit (case
++    insensitive, optionally separated from the number by whitespace):
++
++    -   ``B`` or no unit: bytes.
++    -   ``kB``, ``MB``, ``GB``, ``TB``, ``PB``: powers of 1000.
++    -   ``KiB``, ``MiB``, ``GiB``, ``TiB``, ``PiB``: powers of 1024.
++    -   ``K``, ``M``, ``G``, ``T``, ``P``: powers of 1000, or powers of 1024
++        if ``binary`` is true.
++
++    A value that does not correspond to a whole number of bytes is invalid.
++
++    :param binary: Interpret the single letter units as powers of 1024.
++
++    .. versionadded:: 8.6
++    """
++
++    name = "bytes"
++
++    _PATTERN = r"\s*([0-9]+(?:\.[0-9]+)?)\s*([A-Za-z]*)\s*"
++    _EXPONENTS: t.ClassVar[dict[str, int]] = {"": 0, "k": 1, "m": 2, "g": 3, "t": 4, "p": 5}
++
++    def __init__(self, binary: bool = False) -> None:
++        self.binary = binary
++
++    def to_info_dict(self) -> dict[str, t.Any]:  # type: ignore[override]
++        info_dict: dict[str, t.Any] = dict(super().to_info_dict())
++        info_dict["binary"] = self.binary
++        return info_dict
++
++    def _factor(self, unit: str) -> int | None:
++        unit = unit.lower()
++        if unit in ("", "b"):
++            return 1
++        if len(unit) == 1 and unit in self._EXPONENTS:
++            return (1024 if self.binary else 1000) ** self._EXPONENTS[unit]
++        if unit.endswith("ib") and unit[:-2] in self._EXPONENTS and len(unit) == 3:
++            return 1024 ** self._EXPONENTS[unit[:-2]]
++        if unit.endswith("b") and unit[:-1] in self._EXPONENTS and len(unit) == 2:
++            return 1000 ** self._EXPONENTS[unit[:-1]]
++        return None
++
++    def convert(
++        self, value: t.Any, param: Parameter | None, ctx: Context | None
++    ) -> int:
++        if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
++            return value
++
++        if isinstance(value, str):
++            import re
++            from fractions import Fraction
++
++            match = re.fullmatch(self._PATTERN, value)
++
++            if match is not None:
++                factor = self._factor(match.group(2))
++
++                if factor is not None:
++                    total = Fraction(match.group(1)) * factor
++
++                    if total.denominator == 1:
++                        return int(total)
++
++        self.fail(
++            _("{value!r} is not a valid byte size.").format(value=value), param, ctx
++        )
++
++
+ class BoolParamType(ParamType[bool]):
+     name = "boolean"
+ 

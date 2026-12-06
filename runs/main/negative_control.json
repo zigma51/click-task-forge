@@ -1,0 +1,37 @@
+{
+  "byte-size-type": {
+    "mutation": "src/click/types.py:858 [and->or] if unit.endswith(\"ib\") and unit[:-2] in self._EXPONENTS and len(unit) == 3: -> if unit.endswith(\"ib\") or unit[:-2] in self._EXPONENTS and len(unit) == 3:",
+    "reward": 0.9887640449438202,
+    "f2p_passed": 88,
+    "f2p_total": 89,
+    "regressions": 0
+  },
+  "group-abbreviations": {
+    "mutation": "src/click/core.py:2122 [and->or] elif matches and not ctx.resilient_parsing: -> elif matches or not ctx.resilient_parsing:",
+    "reward": 0.8333333333333334,
+    "f2p_passed": 20,
+    "f2p_total": 24,
+    "regressions": 0
+  },
+  "option-help-groups": {
+    "mutation": "src/click/core.py:1304 [if-negate] if group: -> if not group:",
+    "reward": 0.0,
+    "f2p_passed": 3,
+    "f2p_total": 13,
+    "regressions": 11
+  },
+  "prompt-max-attempts": {
+    "mutation": "src/click/termui.py:276 [and->or] if max_attempts is not None and attempts >= max_attempts: -> if max_attempts is not None or attempts >= max_attempts:",
+    "reward": 0.0,
+    "f2p_passed": 14,
+    "f2p_total": 21,
+    "regressions": 3
+  },
+  "unique-multiple-option": {
+    "mutation": "src/click/core.py:3704 [eq->ne] if self.unique == \"error\": -> if self.unique != \"error\":",
+    "reward": 0.56,
+    "f2p_passed": 14,
+    "f2p_total": 25,
+    "regressions": 0
+  }
+}

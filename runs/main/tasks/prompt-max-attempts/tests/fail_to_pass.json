@@ -1,0 +1,23 @@
+[
+ "tests/test_forge_prompt_max_attempts.py::test_blank_input_without_default_is_not_an_attempt",
+ "tests/test_forge_prompt_max_attempts.py::test_confirmation_mismatch_counts_as_failed_attempt",
+ "tests/test_forge_prompt_max_attempts.py::test_confirmation_success_after_mismatch",
+ "tests/test_forge_prompt_max_attempts.py::test_default_is_a_valid_attempt",
+ "tests/test_forge_prompt_max_attempts.py::test_error_lines_of_failed_attempts_are_still_printed",
+ "tests/test_forge_prompt_max_attempts.py::test_gives_up_after_limit_with_usage_error",
+ "tests/test_forge_prompt_max_attempts.py::test_info_dict_unchanged",
+ "tests/test_forge_prompt_max_attempts.py::test_invalid_default_counts_as_failed_attempt",
+ "tests/test_forge_prompt_max_attempts.py::test_invalid_max_attempts_raises_before_prompting[-10]",
+ "tests/test_forge_prompt_max_attempts.py::test_invalid_max_attempts_raises_before_prompting[-1]",
+ "tests/test_forge_prompt_max_attempts.py::test_invalid_max_attempts_raises_before_prompting[0]",
+ "tests/test_forge_prompt_max_attempts.py::test_max_attempts_one",
+ "tests/test_forge_prompt_max_attempts.py::test_mixed_conversion_error_and_mismatch",
+ "tests/test_forge_prompt_max_attempts.py::test_option_attribute",
+ "tests/test_forge_prompt_max_attempts.py::test_option_declaration_errors",
+ "tests/test_forge_prompt_max_attempts.py::test_option_given_on_command_line_does_not_prompt",
+ "tests/test_forge_prompt_max_attempts.py::test_option_limit_exceeded",
+ "tests/test_forge_prompt_max_attempts.py::test_option_limit_success",
+ "tests/test_forge_prompt_max_attempts.py::test_option_limit_with_callback_validation",
+ "tests/test_forge_prompt_max_attempts.py::test_usage_error_type_is_raised_outside_standalone_mode",
+ "tests/test_forge_prompt_max_attempts.py::test_valid_input_within_limit"
+]
