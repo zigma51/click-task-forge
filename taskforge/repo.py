@@ -44,6 +44,21 @@ def _unescape(s: str) -> str:
     return s.replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"')
 
 
+def _near(text: str, anchor: str) -> str:
+    """Show the real lines closest to the first line of a missing anchor so a repair can copy them exactly."""
+    import difflib
+    lines = text.splitlines()
+    first = next((l for l in anchor.splitlines() if l.strip()), "")
+    if not first.strip():
+        return ""
+    best = difflib.get_close_matches(first, lines, n=1, cutoff=0.5)
+    if not best:
+        return "\nNo similar line exists in that file; choose an anchor you can see in the provided source."
+    i = lines.index(best[0])
+    block = "\n".join(lines[max(0, i - 2): i + 6])
+    return "\nClosest real lines (copy anchors verbatim, including indentation):\n" + block
+
+
 def apply_edits(root: str | Path, edits: list[Edit]) -> None:
     """Apply anchored edits; every anchor must occur exactly once in its file."""
     root = Path(root)
@@ -61,7 +76,10 @@ def apply_edits(root: str | Path, edits: list[Edit]) -> None:
             e = Edit(e.file, _unescape(e.anchor), _unescape(e.text), e.mode)
             n = text.count(e.anchor)
         if n != 1:
-            raise EditError(f"anchor in {e.file} occurs {n} times (need exactly 1): {e.anchor[:70]!r}")
+            msg = f"anchor in {e.file} occurs {n} times (need exactly 1): {e.anchor[:70]!r}"
+            if n == 0:
+                msg += _near(text, e.anchor)
+            raise EditError(msg)
         if e.mode == "after":
             text = text.replace(e.anchor, e.anchor + e.text)
         elif e.mode == "before":

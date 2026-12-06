@@ -398,6 +398,26 @@ class BazaarLink(OpenRouter):
         return Groq.complete(self, system, prompt)   # no automatic model switching: a 429 means the 20 RPM limit, so just wait
 
 
+class AICredits(Groq):
+    """AICredits (https://aicredits.in, key `sk-...` in AICREDITS_API_KEY, INR wallet): OpenAI-compatible
+    /v1/chat/completions; model ids look like provider/model-name."""
+    name = "aicredits"
+    BASE = "https://api.aicredits.in/v1"
+    KEYENV = "AICREDITS_API_KEY"
+    DEFAULT_TPM, DEFAULT_LINES = 200000, 140
+    LENGTH_RETRY_CAP = 24000
+    PREFERRED = ["anthropic/claude-sonnet-5.5", "deepseek/deepseek-v4.1-flash", "google/gemini-3.8-flash"]
+
+    def __init__(self, model: str | None = None):
+        super().__init__(model)
+        self.model = model or os.environ.get("TASKFORGE_MODEL") or self.PREFERRED[0]
+        self.max_tokens = int(os.environ.get("TASKFORGE_MAX_TOKENS", "12000"))
+        self.context_symbols = 5
+
+    def extra_body(self) -> dict:
+        return {}
+
+
 class Bynara(Groq):
     """Bynara router (https://router.bynara.id, key `sk-nry-...` in BYNARA_API_KEY): OpenAI-compatible /v1/chat/completions.
     Model aliases come from GET /v1/models; the docs name deepseek-v4-flash/pro, kimi-k2.5 and gemini aliases but do not say which are free."""
@@ -460,7 +480,7 @@ class Stub(Provider):
 
 
 def make_provider(name: str, model: str | None = None) -> Provider:
-    return {"gemini": Gemini, "groq": Groq, "openrouter": OpenRouter, "bynara": Bynara, "bazaarlink": BazaarLink, "anthropic": Anthropic}[name](model)
+    return {"gemini": Gemini, "groq": Groq, "openrouter": OpenRouter, "bynara": Bynara, "bazaarlink": BazaarLink, "aicredits": AICredits, "anthropic": Anthropic}[name](model)
 
 
 # ------------------------------------------------------------------ repository context
