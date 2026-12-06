@@ -97,4 +97,4 @@ def test_gemini_skips_listed_but_failing_model(monkeypatch):
 
     monkeypatch.setattr(g, "_call", fake_call)
     monkeypatch.setattr(g, "available_models", lambda: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-3.5-flash"])
-    assert g.complete("s", "p") == "{}" and g.model == "gemini-2.5-flash"
+    assert g.complete("s", "p") == "{}" and g.model == "gemini-3.5-flash"  # newest stable flash first
