@@ -196,6 +196,18 @@ class Groq(Provider):
             raise LLMError("set GROQ_API_KEY")
         self.model = model or os.environ.get("TASKFORGE_MODEL") or self.PREFERRED[0]
         self.max_tokens = int(os.environ.get("TASKFORGE_MAX_TOKENS", "6000"))
+        self.tpm = int(os.environ.get("TASKFORGE_TPM", "8000"))          # tokens-per-minute limit of the key's tier (prompt + max_tokens must fit)
+        self.context_lines = int(os.environ.get("TASKFORGE_CONTEXT_LINES", "60"))
+        self.context_symbols = 3
+
+    def room(self, system: str, prompt: str) -> int:
+        """Output tokens that still fit under the per-request token limit after the prompt."""
+        est = int((len(system) + len(prompt)) / 3.0) + 150
+        room = min(self.max_tokens, self.tpm - est - 100)
+        if room < 1800:
+            raise LLMError(f"prompt (~{est} tokens) leaves only {room} output tokens under the {self.tpm} TPM limit; "
+                           "set TASKFORGE_CONTEXT_LINES lower or TASKFORGE_TPM higher if your tier allows")
+        return room
 
     def _call(self, system: str, prompt: str, json_mode: bool = True, max_tokens: int | None = None) -> dict:
         body = {"model": self.model, "temperature": 0.3, "max_tokens": max_tokens or self.max_tokens,
@@ -214,14 +226,15 @@ class Groq(Provider):
         t0 = time.time()
         print(f"[forge]   -> {self.model} ({len(prompt)} chars) ...", flush=True)
         try:
+            room = self.room(system, prompt)
             try:
                 try:
-                    out = self._call(system, prompt)
+                    out = self._call(system, prompt, max_tokens=room)
                 except HTTPFailure as bad:
                     # Groq's strict JSON mode rejects replies that are not valid JSON (typically cut off at max_tokens):
                     # retry the SAME model without JSON mode and with more room; _json() strips fences.
                     if bad.code == 400 and re.search(r"generate JSON|json_validate|failed_generation", str(bad)):
-                        more = min(int(self.max_tokens * 1.5), 8000)
+                        more = min(int(room * 1.4), self.tpm - int((len(system) + len(prompt)) / 3.0) - 250)
                         print(f"[forge] invalid JSON from {self.model}; retrying without JSON mode, max_tokens={more}", flush=True)
                         out = self._call(system, prompt, json_mode=False, max_tokens=more)
                     else:
@@ -235,7 +248,7 @@ class Groq(Provider):
                     raise
                 print(f"[forge] model {self.model!r} failed ({str(first)[:160]}); using {alts[0]!r}", flush=True)
                 self.model = alts[0]
-                out = self._call(system, prompt)
+                out = self._call(system, prompt, max_tokens=room)
             choice = out["choices"][0]
             text = choice["message"].get("content") or ""
             if not text.strip():
@@ -394,8 +407,8 @@ class LLMProposer:
 
     def draft(self, idea: dict) -> FeatureSpec:
         sources = []
-        for f, sym in idea.get("symbols", [])[:5]:
-            src = symbol_source(self.root, f, sym)
+        for f, sym in idea.get("symbols", [])[:getattr(self.p, "context_symbols", 5)]:
+            src = symbol_source(self.root, f, sym, getattr(self.p, "context_lines", 160))
             if src:
                 sources.append(f"### {f} :: {sym}\n{src}")
         out = self.p.complete(SYSTEM, DRAFT.format(base=self.base, idea=json.dumps(idea), sources="\n\n".join(sources) or "(none found)"))

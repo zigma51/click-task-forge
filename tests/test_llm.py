@@ -190,3 +190,12 @@ def test_json_extracts_from_prose_and_reports_preview():
     assert llm._json('Sure! Here it is:\n{"a": {"b": 2}}\nHope that helps') == {"a": {"b": 2}}
     with pytest.raises(llm.LLMError, match="starts with"):
         llm._json("I cannot do that")
+
+
+def test_groq_output_budget_respects_tpm(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "k")
+    g = llm.Groq()
+    small = g.room("s" * 500, "p" * 6000)
+    assert 1800 <= small <= 6000 and small + (6500 / 3.0) < 8000
+    with pytest.raises(llm.LLMError, match="TPM"):
+        g.room("s", "p" * 20000)
