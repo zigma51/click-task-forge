@@ -195,12 +195,14 @@ class Groq(Provider):
         if not self.key:
             raise LLMError("set GROQ_API_KEY")
         self.model = model or os.environ.get("TASKFORGE_MODEL") or self.PREFERRED[0]
-        self.max_tokens = int(os.environ.get("TASKFORGE_MAX_TOKENS", "8000"))
+        self.max_tokens = int(os.environ.get("TASKFORGE_MAX_TOKENS", "6000"))
 
     def _call(self, system: str, prompt: str) -> dict:
-        return _post(f"{self.BASE}/chat/completions",
-                     {"model": self.model, "temperature": 0.3, "max_tokens": self.max_tokens, "response_format": {"type": "json_object"},
-                      "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]},
+        body = {"model": self.model, "temperature": 0.3, "max_tokens": self.max_tokens, "response_format": {"type": "json_object"},
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
+        if "gpt-oss" in self.model or "qwen3" in self.model:   # reasoning models: keep thinking short so the JSON fits in max_tokens
+            body["reasoning_effort"] = os.environ.get("TASKFORGE_REASONING", "low")
+        return _post(f"{self.BASE}/chat/completions", body,
                      {"authorization": f"Bearer {self.key}", "user-agent": "click-task-forge/0.1"})
 
     def available_models(self) -> list[str]:
@@ -223,7 +225,11 @@ class Groq(Provider):
                 print(f"[forge] model {self.model!r} failed ({str(first)[:160]}); using {alts[0]!r}", flush=True)
                 self.model = alts[0]
                 out = self._call(system, prompt)
-            return out["choices"][0]["message"]["content"]
+            choice = out["choices"][0]
+            text = choice["message"].get("content") or ""
+            if not text.strip():
+                raise LLMError(f"empty reply (finish_reason={choice.get('finish_reason')}); raise TASKFORGE_MAX_TOKENS or lower TASKFORGE_REASONING")
+            return text
         except (KeyError, IndexError) as exc:
             raise LLMError(f"unexpected Groq response: {str(out)[:300]}") from exc
         finally:
