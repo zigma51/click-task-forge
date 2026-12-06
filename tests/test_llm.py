@@ -168,3 +168,19 @@ def test_transient_503_is_retried(monkeypatch):
     monkeypatch.setattr(llm, "_post_once", once)
     monkeypatch.setattr(llm.time, "sleep", lambda s: None)
     assert llm._post("u", {}, {}) == {"ok": True} and len(calls) == 3
+
+
+def test_groq_json_failure_retries_same_model_without_json_mode(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "k")
+    g = llm.Groq("openai/gpt-oss-120b")
+    seen = []
+
+    def call(s, p, json_mode=True, max_tokens=None):
+        seen.append((g.model, json_mode, max_tokens))
+        if json_mode:
+            raise llm.HTTPFailure(400, "Failed to generate JSON. See 'failed_generation'")
+        return {"choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}]}
+
+    monkeypatch.setattr(g, "_call", call)
+    assert g.complete("s", "p") == "{}"
+    assert [x[:2] for x in seen] == [("openai/gpt-oss-120b", True), ("openai/gpt-oss-120b", False)]

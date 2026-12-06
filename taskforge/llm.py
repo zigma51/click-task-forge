@@ -197,8 +197,9 @@ class Groq(Provider):
         self.model = model or os.environ.get("TASKFORGE_MODEL") or self.PREFERRED[0]
         self.max_tokens = int(os.environ.get("TASKFORGE_MAX_TOKENS", "6000"))
 
-    def _call(self, system: str, prompt: str) -> dict:
-        body = {"model": self.model, "temperature": 0.3, "max_tokens": self.max_tokens, "response_format": {"type": "json_object"},
+    def _call(self, system: str, prompt: str, json_mode: bool = True, max_tokens: int | None = None) -> dict:
+        body = {"model": self.model, "temperature": 0.3, "max_tokens": max_tokens or self.max_tokens,
+                **({"response_format": {"type": "json_object"}} if json_mode else {}),
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
         if "gpt-oss" in self.model or "qwen3" in self.model:   # reasoning models: keep thinking short so the JSON fits in max_tokens
             body["reasoning_effort"] = os.environ.get("TASKFORGE_REASONING", "low")
@@ -214,9 +215,19 @@ class Groq(Provider):
         print(f"[forge]   -> {self.model} ({len(prompt)} chars) ...", flush=True)
         try:
             try:
-                out = self._call(system, prompt)
+                try:
+                    out = self._call(system, prompt)
+                except HTTPFailure as bad:
+                    # Groq's strict JSON mode rejects replies that are not valid JSON (typically cut off at max_tokens):
+                    # retry the SAME model without JSON mode and with more room; _json() strips fences.
+                    if bad.code == 400 and re.search(r"generate JSON|json_validate|failed_generation", str(bad)):
+                        more = min(int(self.max_tokens * 1.5), 8000)
+                        print(f"[forge] invalid JSON from {self.model}; retrying without JSON mode, max_tokens={more}", flush=True)
+                        out = self._call(system, prompt, json_mode=False, max_tokens=more)
+                    else:
+                        raise
             except HTTPFailure as first:
-                if first.code not in (400, 404):
+                if first.code not in (400, 404) or not re.search(r"model|decommission|access", str(first), re.I):
                     raise
                 avail = self.available_models()
                 alts = [m for m in self.PREFERRED if m in avail and m != self.model] or [m for m in avail if m != self.model][:3]
