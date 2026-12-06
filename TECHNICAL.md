@@ -52,12 +52,12 @@ pin commit -> baseline suite -> analyze seams -> propose candidates -> build ora
 ## Design decisions and assumptions
 
 * **Two generation modes, one set of gates.** (a) *Recipes* (default): reviewed templates; reproducible, offline, no key. This is what
-  produced the submitted sample tasks. (b) *Model-driven* (`--llm gemini|anthropic`, `taskforge/llm.py`): the model reads the seam
+  produced the submitted sample tasks. (b) *Model-driven* (`--llm groq|gemini|anthropic`, `taskforge/llm.py`): the model reads the seam
   outline of the repository, proposes new features that differ from those already taken, then drafts `instruction.md`, anchored reference
   edits (given the exact source of the symbols it touches) and pytest tests. Drafts are untrusted: they go through the identical
   gates, and a failed draft is sent back to the model with the gate output for up to two repairs. The model stage
   is covered by unit tests and an end-to-end test with a scripted stub model (idea -> broken anchor -> repair -> accepted -> packaged), but
-  **it has not been run against a real Gemini or Anthropic endpoint** (no key or network route in the build environment), so the quality
+  **it has not been run against a real Groq, Gemini or Anthropic endpoint (see runs/llm for the one real attempt)** (no key or network route in the build environment), so the quality
   of model-proposed tasks is unmeasured.
 * **Anchored edits** make reference patches reproducible and let the factory detect when a seam moved (anchor count != 1).
 * **Existing-behaviour constraints** are written into the instructions (for example: `to_info_dict()` must not change) because
@@ -71,7 +71,7 @@ pin commit -> baseline suite -> analyze seams -> propose candidates -> build ora
 
 * Python 3.13, pytest 9.2.0, `ast`/`tokenize`/`git` for analysis, Harbor 0.25.0 (`harbor lint` only; see VALIDATION.md).
 * **Models.** The default run calls no model. The submitted recipes (code, instructions, tests) were written with the assistance of
-  Claude Sonnet 5.5 during development and reviewed by running the gates. The optional model stage supports Gemini (`GEMINI_API_KEY`,
+  Claude Sonnet 5.5 during development and reviewed by running the gates. The optional model stage supports Groq (`GROQ_API_KEY`, default `openai/gpt-oss-120b`, OpenAI-compatible endpoint), Gemini (`GEMINI_API_KEY`,
   model from `TASKFORGE_MODEL`, default `gemini-2.5-pro`) and Claude (`ANTHROPIC_API_KEY`, default `claude-sonnet-5-5`); keys come only from
   environment variables. Declare the model actually used in any run you report. No third-party task generators were reused.
 * Reused: the pallets/click repository (BSD-3-Clause) as the target, the Harbor task format.

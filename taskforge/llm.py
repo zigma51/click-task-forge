@@ -4,7 +4,7 @@ Everything the model produces is untrusted: it goes through exactly the same gat
 (anchor check, oracle, regression suite, baseline-fail, mutation, clarity, novelty). Failed candidates are sent back to
 the model with the gate output for up to `max_repairs` attempts.
 
-Providers (declare the one you use in TECHNICAL.md): gemini (GEMINI_API_KEY), anthropic (ANTHROPIC_API_KEY), stub (tests).
+Providers (declare the one you use in TECHNICAL.md): gemini (GEMINI_API_KEY), groq (GROQ_API_KEY), anthropic (ANTHROPIC_API_KEY), stub (tests).
 Keys are read from environment variables only.
 """
 from __future__ import annotations
@@ -39,7 +39,32 @@ class HTTPFailure(LLMError):
 TIMEOUT = int(os.environ.get("TASKFORGE_LLM_TIMEOUT", "600"))
 
 
-def _post(url: str, payload: dict, headers: dict, timeout: int | None = None) -> dict:
+def _post(url: str, payload: dict, headers: dict, timeout: int | None = None, retries: int = 3) -> dict:
+    """POST JSON; transient 500/502/503/504 (and Groq-style short 429 waits) are retried with a growing pause."""
+    for attempt in range(retries + 1):
+        try:
+            return _post_once(url, payload, headers, timeout)
+        except HTTPFailure as exc:
+            if attempt == retries or exc.code not in (500, 502, 503, 504, 429):
+                raise
+            wait = _retry_after(exc) if exc.code == 429 else 5 * 3 ** attempt
+            if wait is None or wait > 90:
+                raise
+            print(f"[forge]   HTTP {exc.code}, retrying in {wait:.0f}s ({attempt + 1}/{retries})", flush=True)
+            time.sleep(wait)
+    raise AssertionError("unreachable")
+
+
+def _retry_after(exc: "HTTPFailure") -> float | None:
+    """Seconds suggested by the API body ('Please try again in 7.5s' / 'retry in 12s'); None when it gives none."""
+    m = re.search(r"(?:try again|retry)[^0-9]{0,20}([0-9]+(?:\.[0-9]+)?)\s*(ms|s|m)\b", str(exc), re.I)
+    if not m:
+        return None
+    v = float(m.group(1))
+    return v / 1000 if m.group(2).lower() == "ms" else v * 60 if m.group(2).lower() == "m" else v + 1
+
+
+def _post_once(url: str, payload: dict, headers: dict, timeout: int | None = None) -> dict:
     timeout = timeout or TIMEOUT
     req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={"content-type": "application/json", **headers})
     try:
@@ -159,6 +184,52 @@ class Gemini(Provider):
             raise LLMError(f"unexpected Gemini response: {str(out)[:300]}") from exc
 
 
+class Groq(Provider):
+    """Groq's OpenAI-compatible endpoint (GROQ_API_KEY). Free tiers have small tokens-per-minute limits; 429s are retried."""
+    name = "groq"
+    BASE = "https://api.groq.com/openai/v1"
+    PREFERRED = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "qwen/qwen3-32b", "openai/gpt-oss-20b", "llama-3.1-8b-instant"]
+
+    def __init__(self, model: str | None = None):
+        self.key = os.environ.get("GROQ_API_KEY")
+        if not self.key:
+            raise LLMError("set GROQ_API_KEY")
+        self.model = model or os.environ.get("TASKFORGE_MODEL") or self.PREFERRED[0]
+        self.max_tokens = int(os.environ.get("TASKFORGE_MAX_TOKENS", "8000"))
+
+    def _call(self, system: str, prompt: str) -> dict:
+        return _post(f"{self.BASE}/chat/completions",
+                     {"model": self.model, "temperature": 0.3, "max_tokens": self.max_tokens, "response_format": {"type": "json_object"},
+                      "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]},
+                     {"authorization": f"Bearer {self.key}", "user-agent": "click-task-forge/0.1"})
+
+    def available_models(self) -> list[str]:
+        out = _get(f"{self.BASE}/models", {"authorization": f"Bearer {self.key}", "user-agent": "click-task-forge/0.1"})
+        return [m["id"] for m in out.get("data", []) if not re.search(r"whisper|tts|guard|embed|distil|vision-preview", m["id"])]
+
+    def complete(self, system: str, prompt: str) -> str:
+        t0 = time.time()
+        print(f"[forge]   -> {self.model} ({len(prompt)} chars) ...", flush=True)
+        try:
+            try:
+                out = self._call(system, prompt)
+            except HTTPFailure as first:
+                if first.code not in (400, 404):
+                    raise
+                avail = self.available_models()
+                alts = [m for m in self.PREFERRED if m in avail and m != self.model] or [m for m in avail if m != self.model][:3]
+                if not alts:
+                    raise
+                print(f"[forge] model {self.model!r} failed ({str(first)[:160]}); using {alts[0]!r}", flush=True)
+                self.model = alts[0]
+                out = self._call(system, prompt)
+            return out["choices"][0]["message"]["content"]
+        except (KeyError, IndexError) as exc:
+            raise LLMError(f"unexpected Groq response: {str(out)[:300]}") from exc
+        finally:
+            print(f"[forge]   <- {self.model} after {time.time() - t0:.0f}s", flush=True)
+
+
 class Anthropic(Provider):
     name = "anthropic"
 
@@ -191,7 +262,7 @@ class Stub(Provider):
 
 
 def make_provider(name: str, model: str | None = None) -> Provider:
-    return {"gemini": Gemini, "anthropic": Anthropic}[name](model)
+    return {"gemini": Gemini, "groq": Groq, "anthropic": Anthropic}[name](model)
 
 
 # ------------------------------------------------------------------ repository context

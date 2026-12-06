@@ -124,3 +124,47 @@ def test_dotenv_loads_without_overriding(tmp_path, monkeypatch):
     assert load_dotenv(tmp_path) == [tmp_path / ".env"]
     assert os.environ["GEMINI_API_KEY"] == "abc" and os.environ["TASKFORGE_MODEL"] == "m1"
     assert os.environ["EXISTING"] == "real" and "EMPTY" not in os.environ
+
+
+def test_groq_requires_key_and_parses(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    with pytest.raises(llm.LLMError):
+        llm.Groq()
+    monkeypatch.setenv("GROQ_API_KEY", "k")
+    g = llm.make_provider("groq")
+    monkeypatch.setattr(g, "_call", lambda s, p: {"choices": [{"message": {"content": "{\"ok\": 1}"}}]})
+    assert g.complete("s", "p") == '{"ok": 1}'
+
+
+def test_groq_model_fallback(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "k")
+    g = llm.Groq("gone-model")
+
+    def call(s, p):
+        if g.model == "gone-model":
+            raise llm.HTTPFailure(404, "model_not_found")
+        return {"choices": [{"message": {"content": "{}"}}]}
+
+    monkeypatch.setattr(g, "_call", call)
+    monkeypatch.setattr(g, "available_models", lambda: ["llama-3.3-70b-versatile", "other"])
+    assert g.complete("s", "p") == "{}" and g.model == "llama-3.3-70b-versatile"
+
+
+def test_retry_after_parsing():
+    assert llm._retry_after(llm.HTTPFailure(429, "Please try again in 7.5s.")) == 8.5
+    assert llm._retry_after(llm.HTTPFailure(429, "try again in 500ms")) == 0.5
+    assert llm._retry_after(llm.HTTPFailure(429, "quota exceeded")) is None
+
+
+def test_transient_503_is_retried(monkeypatch):
+    calls = []
+
+    def once(url, payload, headers, timeout=None):
+        calls.append(1)
+        if len(calls) < 3:
+            raise llm.HTTPFailure(503, "busy")
+        return {"ok": True}
+
+    monkeypatch.setattr(llm, "_post_once", once)
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    assert llm._post("u", {}, {}) == {"ok": True} and len(calls) == 3

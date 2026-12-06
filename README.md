@@ -42,9 +42,9 @@ pip install harbor==0.25.0 && harbor lint --ignore shared-verifier runs/main/tas
 ### Model-driven generation (optional)
 
 ```bash
-cp .env.example .env && edit .env      # GEMINI_API_KEY=... (or ANTHROPIC_API_KEY with --llm anthropic); .env is git-ignored
+cp .env.example .env && edit .env      # GROQ_API_KEY=... (or GEMINI_API_KEY with --llm gemini, ANTHROPIC_API_KEY with --llm anthropic); .env is git-ignored
 python -m taskforge run --repo /tmp/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 \
-       --out runs/llm/tasks --python "$(which python)" --llm gemini --llm-candidates 8 --llm-only
+       --out runs/llm/tasks --python "$(which python)" --llm groq --llm-candidates 6 --llm-only
 ```
 
 The model proposes and drafts features; the same gates accept or reject them (up to 2 repair rounds each). Untested against a real
