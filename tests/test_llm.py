@@ -288,3 +288,14 @@ def test_insufficient_credits_is_not_retried(monkeypatch):
     with pytest.raises(llm.HTTPFailure):
         llm._post("u", {}, {})
     assert len(calls) == 1
+
+
+def test_bazaarlink_provider(monkeypatch):
+    monkeypatch.delenv("BAZAARLINK_API_KEY", raising=False)
+    with pytest.raises(llm.LLMError, match="BAZAARLINK_API_KEY"):
+        llm.BazaarLink()
+    monkeypatch.setenv("BAZAARLINK_API_KEY", "sk-bl-x")
+    b = llm.make_provider("bazaarlink")
+    assert b.BASE == "https://api.bazaarlink.ai/v1" and b.model == "auto:free" and b.extra_body() == {}
+    assert b.usable(["openai/gpt-5.4-mini", "qwen/qwen3-coder:free", "auto:free"]) == ["auto:free", "qwen/qwen3-coder:free"]
+    assert b.usable(["openai/gpt-5.4-mini", "x/y-embed"]) == ["openai/gpt-5.4-mini"]

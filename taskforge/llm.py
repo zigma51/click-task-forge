@@ -375,6 +375,28 @@ class OpenRouter(Groq):
         return sorted(free, key=lambda m: (rank.get(m, 99), m))
 
 
+class BazaarLink(OpenRouter):
+    """BazaarLink (https://bazaarlink.ai, key `sk-bl-...` in BAZAARLINK_API_KEY): OpenRouter-style OpenAI-compatible gateway at
+    https://api.bazaarlink.ai/v1. Docs: free tier (< $5 credits) is 20 requests/minute; `auto:free` routes to free models; how free
+    models are named is not visible in the docs, so ids ending in ':free' or containing 'free' are treated as free."""
+    name = "bazaarlink"
+    BASE = "https://api.bazaarlink.ai/v1"
+    KEYENV = "BAZAARLINK_API_KEY"
+    EXTRA_HEADERS: dict = {}
+    PREFERRED = ["auto:free"]
+
+    def extra_body(self) -> dict:
+        return {}
+
+    def usable(self, ids: list[str]) -> list[str]:
+        free = [i for i in ids if re.search(r"free", i)]
+        pool = free or [i for i in ids if not re.search(r"image|embed|whisper|tts|audio", i)]
+        return sorted(pool, key=lambda m: (m != "auto:free", m))
+
+    def complete(self, system: str, prompt: str) -> str:
+        return Groq.complete(self, system, prompt)   # no automatic model switching: a 429 means the 20 RPM limit, so just wait
+
+
 class Bynara(Groq):
     """Bynara router (https://router.bynara.id, key `sk-nry-...` in BYNARA_API_KEY): OpenAI-compatible /v1/chat/completions.
     Model aliases come from GET /v1/models; the docs name deepseek-v4-flash/pro, kimi-k2.5 and gemini aliases but do not say which are free."""
@@ -437,7 +459,7 @@ class Stub(Provider):
 
 
 def make_provider(name: str, model: str | None = None) -> Provider:
-    return {"gemini": Gemini, "groq": Groq, "openrouter": OpenRouter, "bynara": Bynara, "anthropic": Anthropic}[name](model)
+    return {"gemini": Gemini, "groq": Groq, "openrouter": OpenRouter, "bynara": Bynara, "bazaarlink": BazaarLink, "anthropic": Anthropic}[name](model)
 
 
 # ------------------------------------------------------------------ repository context
