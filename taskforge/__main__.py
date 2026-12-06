@@ -37,6 +37,15 @@ def main(argv=None) -> int:
     m = sub.add_parser("models", help="list and probe the models a key can use, and print the best one for this job")
     m.add_argument("--llm", choices=["groq", "openrouter", "bynara", "bazaarlink", "aicredits"], required=True)
     m.add_argument("--top", type=int, default=5)
+    s = sub.add_parser("assemble", help="re-validate task packages from several recorded runs and select one combined set")
+    s.add_argument("--repo", required=True)
+    s.add_argument("--commit", required=True)
+    s.add_argument("--from", dest="sources", nargs="+", required=True, help="directories that contain task packages")
+    s.add_argument("--out", required=True)
+    s.add_argument("--work", default="/tmp/taskforge-work")
+    s.add_argument("--count", type=int, default=5)
+    s.add_argument("--python", default=sys.executable)
+    s.add_argument("--only", nargs="*")
     v = sub.add_parser("verify-commit", help="print the full 40-char sha for a rev")
     v.add_argument("--repo", required=True)
     v.add_argument("rev")
@@ -51,6 +60,12 @@ def main(argv=None) -> int:
     if a.cmd == "verify-commit":
         print(resolve_commit(a.repo, a.rev))
         return 0
+    if a.cmd == "assemble":
+        from .assemble import assemble
+        rep = assemble(Path(a.repo).resolve(), a.commit, [Path(x).resolve() for x in a.sources], Path(a.out).resolve(),
+                       Path(a.work).resolve(), a.python, a.count, a.only)
+        print(f"\nselected {len(rep['selected'])}/{a.count}: {rep['selected_origins']}")
+        return 0 if len(rep["selected"]) >= a.count else 1
     rep = pipeline.run(Path(a.repo).resolve(), a.commit, Path(a.out).resolve(), Path(a.work).resolve(), a.count, a.python, a.mutants, a.only,
                        provider=_provider(a) if a.llm else None, llm_candidates=a.llm_candidates if a.llm else 0,
                        use_recipes=not a.llm_only)
