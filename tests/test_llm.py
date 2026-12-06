@@ -60,3 +60,26 @@ def test_end_to_end_with_stub_and_repair(tmp_path):
     assert "anchor" in stub.prompts[-1]          # the gate failure was fed back to the model
     assert rep["selected"] == ["stub-help-headings"]
     assert (tmp_path / "tasks" / "stub-help-headings" / "task.toml").exists()
+
+
+def test_gemini_model_picker_prefers_newest_stable_pro():
+    models = ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-pro-exp", "gemini-2.5-flash-image", "gemini-3-pro-preview", "gemini-2.5-pro-tts", "text-embedding-004"]
+    assert llm.Gemini.pick(models) == "gemini-2.5-pro"
+    assert llm.Gemini.pick(["gemini-2.5-flash", "gemini-2.0-flash"]) == "gemini-2.5-flash"
+    assert llm.Gemini.pick(["text-embedding-004"]) is None
+
+
+def test_gemini_404_falls_back(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    g = llm.Gemini("gemini-old")
+    calls = []
+
+    def fake_call(body):
+        calls.append(g.model)
+        if g.model == "gemini-old":
+            raise llm.HTTPFailure(404, "not found")
+        return {"candidates": [{"content": {"parts": [{"text": "{}"}]}}]}
+
+    monkeypatch.setattr(g, "_call", fake_call)
+    monkeypatch.setattr(g, "available_models", lambda: ["gemini-2.5-flash", "gemini-9-pro"])
+    assert g.complete("s", "p") == "{}" and calls == ["gemini-old", "gemini-9-pro"]

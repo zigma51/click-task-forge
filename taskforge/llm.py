@@ -13,6 +13,7 @@ import ast
 import json
 import os
 import re
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -28,10 +29,27 @@ class LLMError(RuntimeError):
 
 
 # ------------------------------------------------------------------ providers
+class HTTPFailure(LLMError):
+    def __init__(self, code: int, body: str):
+        super().__init__(f"HTTP {code}: {body[:400]}")
+        self.code = code
+
+
 def _post(url: str, payload: dict, headers: dict, timeout: int = 300) -> dict:
     req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={"content-type": "application/json", **headers})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read())
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as exc:
+        raise HTTPFailure(exc.code, exc.read().decode("utf-8", "replace")) from exc
+
+
+def _get(url: str, headers: dict, timeout: int = 60) -> dict:
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as exc:
+        raise HTTPFailure(exc.code, exc.read().decode("utf-8", "replace")) from exc
 
 
 class Provider:
@@ -50,12 +68,41 @@ class Gemini(Provider):
             raise LLMError("set GEMINI_API_KEY")
         self.model = model or os.environ.get("TASKFORGE_MODEL") or DEFAULT_MODELS["gemini"]
 
+    def _call(self, body: dict) -> dict:
+        return _post(f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent", body,
+                     {"x-goog-api-key": self.key})
+
+    def available_models(self) -> list[str]:
+        out = _get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", {"x-goog-api-key": self.key})
+        return [m["name"].split("/", 1)[1] for m in out.get("models", [])
+                if "generateContent" in m.get("supportedGenerationMethods", [])]
+
+    @staticmethod
+    def pick(models: list[str]) -> str | None:
+        """Best text model: newest stable 'pro', else 'flash'; skips image/audio/embedding/tts/preview-only variants."""
+        ok = [m for m in models if m.startswith("gemini-") and not re.search(r"image|audio|tts|embed|live|vision|thinking-exp|lite|preview|exp|latest", m)]
+        for kind in ("pro", "flash"):
+            cands = sorted((m for m in ok if f"-{kind}" in m), reverse=True)
+            if cands:
+                return cands[0]
+        return None
+
     def complete(self, system: str, prompt: str) -> str:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
-        out = _post(url, {"systemInstruction": {"parts": [{"text": system}]},
-                          "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-                          "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"}},
-                    {"x-goog-api-key": self.key})
+        body = {"systemInstruction": {"parts": [{"text": system}]},
+                "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"}}
+        try:
+            out = self._call(body)
+        except HTTPFailure as exc:
+            if exc.code != 404:
+                raise
+            models = self.available_models()
+            alt = self.pick(models)
+            if not alt or alt == self.model:
+                raise LLMError(f"model {self.model!r} not found; models for this key: {models[:25]}") from exc
+            print(f"[forge] model {self.model!r} not available for this key, using {alt!r}", flush=True)
+            self.model = alt
+            out = self._call(body)
         try:
             return "".join(p["text"] for p in out["candidates"][0]["content"]["parts"])
         except (KeyError, IndexError) as exc:
@@ -93,8 +140,8 @@ class Stub(Provider):
         return self.answers.pop(0)
 
 
-def make_provider(name: str) -> Provider:
-    return {"gemini": Gemini, "anthropic": Anthropic}[name]()
+def make_provider(name: str, model: str | None = None) -> Provider:
+    return {"gemini": Gemini, "anthropic": Anthropic}[name](model)
 
 
 # ------------------------------------------------------------------ repository context

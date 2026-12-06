@@ -23,6 +23,7 @@ def main(argv=None) -> int:
     r.add_argument("--python", default=sys.executable, help="interpreter with pytest (and click deps) installed")
     r.add_argument("--only", nargs="*")
     r.add_argument("--llm", choices=["gemini", "anthropic"], help="also let a model propose and draft new features (needs GEMINI_API_KEY / ANTHROPIC_API_KEY)")
+    r.add_argument("--llm-model", help="model name (default: TASKFORGE_MODEL or provider default; Gemini falls back to the best model the key can use)")
     r.add_argument("--llm-candidates", type=int, default=6)
     r.add_argument("--llm-only", action="store_true", help="do not use the built-in recipes")
     v = sub.add_parser("verify-commit", help="print the full 40-char sha for a rev")
@@ -33,7 +34,7 @@ def main(argv=None) -> int:
         print(resolve_commit(a.repo, a.rev))
         return 0
     rep = pipeline.run(Path(a.repo).resolve(), a.commit, Path(a.out).resolve(), Path(a.work).resolve(), a.count, a.python, a.mutants, a.only,
-                       provider=make_provider(a.llm) if a.llm else None, llm_candidates=a.llm_candidates if a.llm else 0,
+                       provider=make_provider(a.llm, a.llm_model) if a.llm else None, llm_candidates=a.llm_candidates if a.llm else 0,
                        use_recipes=not a.llm_only)
     ok = len(rep["selected"]) >= a.count
     print(f"\nselected {len(rep['selected'])}/{a.count}: {rep['selected']}")
