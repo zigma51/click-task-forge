@@ -107,9 +107,9 @@ def run_verifier(root: str | Path, package: str | Path, python: str = sys.execut
         return reward, report
 
 
-def run_feature_tests(root: str | Path, test_file: str, python: str = sys.executable, timeout: int = 120) -> tuple[bool, str]:
+def run_feature_tests(root: str | Path, test_file: str, python: str = sys.executable, timeout: int = 120, detail: bool = False) -> tuple[bool, str]:
     """Fast run of a single feature test file (used by mutation testing). True if everything passed."""
     root = Path(root)
-    p = subprocess.run([python, "-m", "pytest", "-p", "no:cacheprovider", "-q", "-x", "--tb=no", "-W", "ignore",
+    p = subprocess.run([python, "-m", "pytest", "-p", "no:cacheprovider", "-q", "-x", "--tb=short" if detail else "--tb=no", "-W", "ignore",
                         f"tests/{test_file}"], cwd=root, env=clean_env(root), capture_output=True, text=True, timeout=timeout)
-    return p.returncode == 0, (p.stdout + p.stderr)[-400:]
+    return p.returncode == 0, (p.stdout + p.stderr)[-(3000 if detail else 400):]

@@ -38,10 +38,10 @@ def evaluate(repo: Path, base: str, spec: FeatureSpec, work: Path, python: str, 
     rec["patch"] = {"files": sorted(gates.added_lines(patch)), "added_lines": sum(len(v) for v in gates.added_lines(patch).values())}
     (root / "tests" / spec.test_filename).write_text(spec.test_source)
 
-    ok, tail = run_feature_tests(root, spec.test_filename, python)
+    ok, tail = run_feature_tests(root, spec.test_filename, python, detail=True)
     rec["gates"]["oracle_feature_tests"] = ok
     if not ok:
-        rec["reasons"].append("reference solution fails its own tests: " + tail[-200:])
+        rec["reasons"].append("reference solution fails its own tests; pytest output (first failure):\n" + tail[-2500:])
         return rec
 
     # fail-to-pass ids, taken from the oracle run
