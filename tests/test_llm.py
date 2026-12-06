@@ -299,3 +299,9 @@ def test_bazaarlink_provider(monkeypatch):
     assert b.BASE == "https://api.bazaarlink.ai/v1" and b.model == "auto:free" and b.extra_body() == {}
     assert b.usable(["openai/gpt-5.4-mini", "qwen/qwen3-coder:free", "auto:free"]) == ["auto:free", "qwen/qwen3-coder:free"]
     assert b.usable(["openai/gpt-5.4-mini", "x/y-embed"]) == ["openai/gpt-5.4-mini"]
+
+
+def test_base_url_override(monkeypatch):
+    monkeypatch.setenv("BAZAARLINK_API_KEY", "k")
+    monkeypatch.setenv("TASKFORGE_BASE_URL", "https://bazaarlink.ai/api/v1/")
+    assert llm.BazaarLink().BASE == "https://bazaarlink.ai/api/v1"

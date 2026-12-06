@@ -200,6 +200,7 @@ class Groq(Provider):
         self.key = os.environ.get(self.KEYENV)
         if not self.key:
             raise LLMError(f"set {self.KEYENV}")
+        self.BASE = os.environ.get("TASKFORGE_BASE_URL", self.BASE).rstrip("/")   # override for gateways with several endpoints
         self.model = model or os.environ.get("TASKFORGE_MODEL") or self.PREFERRED[0]
         self.max_tokens = int(os.environ.get("TASKFORGE_MAX_TOKENS", "6000"))
         self.tpm = int(os.environ.get("TASKFORGE_TPM", str(self.DEFAULT_TPM)))          # tokens-per-minute limit of the key's tier (prompt + max_tokens must fit)
