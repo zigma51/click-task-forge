@@ -78,14 +78,23 @@ class Gemini(Provider):
                 if "generateContent" in m.get("supportedGenerationMethods", [])]
 
     @staticmethod
-    def pick(models: list[str]) -> str | None:
-        """Best text model: newest stable 'pro', else 'flash'; skips image/audio/embedding/tts/preview-only variants."""
-        ok = [m for m in models if m.startswith("gemini-") and not re.search(r"image|audio|tts|embed|live|vision|thinking-exp|lite|preview|exp|latest", m)]
-        for kind in ("pro", "flash"):
-            cands = sorted((m for m in ok if f"-{kind}" in m), reverse=True)
-            if cands:
-                return cands[0]
-        return None
+    def ranked(models: list[str]) -> list[str]:
+        """Usable text models, best first: stable pro, stable flash, newer flash, '-latest' aliases, then previews."""
+        text = [m for m in models if m.startswith(("gemini-", "gemma-")) and not re.search(r"image|audio|tts|embed|live|vision|nano|banana|customtools", m)]
+        stable = [m for m in text if not re.search(r"preview|exp|latest|lite|gemma", m)]
+        order = (sorted((m for m in stable if "-pro" in m), reverse=True) + sorted((m for m in stable if "-flash" in m), reverse=True)
+                 + sorted(m for m in text if "latest" in m and "lite" not in m) + sorted((m for m in text if "preview" in m and "lite" not in m), reverse=True)
+                 + sorted(m for m in text if "lite" in m and "image" not in m))
+        seen: list[str] = []
+        for m in order:
+            if m not in seen:
+                seen.append(m)
+        return seen
+
+    @classmethod
+    def pick(cls, models: list[str]) -> str | None:
+        r = cls.ranked(models)
+        return r[0] if r else None
 
     def complete(self, system: str, prompt: str) -> str:
         body = {"systemInstruction": {"parts": [{"text": system}]},
@@ -93,16 +102,26 @@ class Gemini(Provider):
                 "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"}}
         try:
             out = self._call(body)
-        except HTTPFailure as exc:
-            if exc.code != 404:
+        except HTTPFailure as first:
+            if first.code != 404:
                 raise
-            models = self.available_models()
-            alt = self.pick(models)
-            if not alt or alt == self.model:
-                raise LLMError(f"model {self.model!r} not found; models for this key: {models[:25]}") from exc
-            print(f"[forge] model {self.model!r} not available for this key, using {alt!r}", flush=True)
-            self.model = alt
-            out = self._call(body)
+            print(f"[forge] model {self.model!r} failed ({first}); trying other models of this key", flush=True)
+            tried = [self.model]
+            for alt in self.ranked(self.available_models()):
+                if alt in tried:
+                    continue
+                tried.append(alt)
+                self.model = alt
+                try:
+                    out = self._call(body)
+                    print(f"[forge] using model {alt!r}", flush=True)
+                    break
+                except HTTPFailure as exc:
+                    print(f"[forge]   {alt!r}: {exc}", flush=True)
+                    if exc.code != 404:
+                        raise
+            else:
+                raise LLMError(f"no usable Gemini model for this key; tried {tried}") from first
         try:
             return "".join(p["text"] for p in out["candidates"][0]["content"]["parts"])
         except (KeyError, IndexError) as exc:
