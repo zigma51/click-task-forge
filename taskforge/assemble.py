@@ -56,7 +56,9 @@ def assemble(repo: Path, rev: str, sources: list[Path], out: Path, work: Path, p
     else:
         chosen, rest = select(cands, count)
     dest = out / "tasks"
-    dest.mkdir(parents=True, exist_ok=True)
+    if dest.exists():
+        shutil.rmtree(dest)   # never keep packages from an earlier assembly
+    dest.mkdir(parents=True)
     for r in chosen:
         target = dest / r["task_id"]
         if target.exists():

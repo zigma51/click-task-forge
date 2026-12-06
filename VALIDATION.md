@@ -59,3 +59,15 @@ Development of the factory itself produced these rejections, each caught by a ga
 * The baseline was run on one Python version (3.13); the container uses `python:3.13-slim`.
 * Mutation operators are text-level and the mutants that remain are not classified as equivalent automatically.
 * `harbor lint` rule `shared-verifier` is ignored on purpose: tests must run in the agent's container to check the agent's edits to `/app`.
+
+
+## Submitted set (`runs/final/`): 4 model-generated + 1 recipe
+
+`python -m taskforge assemble --from runs/llm/tasks8 runs/llm/tasks10 --out runs/final --count 5 --min-model 4` re-validated every package from two recorded runs
+at the pinned commit (nop 0.0, oracle 1.0 for all 7) and selected 5: **four model-generated tasks** (`exclusive-options`, `exclude-selected-choice-completions`,
+`choice-completion-descriptions`, `merge-multiple-option-sources`) and one recipe task (`group-abbreviations`). Provenance is recorded per task in `runs/final/assembled_report.json`.
+
+* Source runs, both with `openai/gpt-6-luna` (AICredits): a model-only run (6 candidates; `exclusive-options` and `exclude-selected-choice-completions` accepted after 2 repair rounds each) and the hybrid run in `runs/hybrid/` (`choice-completion-descriptions` after 1 repair, `merge-multiple-option-sources` after 2). The model-only run's own report file was overwritten by a later run, so its evidence is the console log and the re-validation above; the hybrid run's full report is `runs/hybrid/forge_report.json`.
+* Every model task passed all gates when it was generated (oracle tests pass, feature tests fail on baseline, no regressions, mutation score >= 0.85, clarity, novelty).
+* Variation: two tasks sit in the completion subsystem (descriptions vs excluding selected values) and two in parameters (exclusive options vs merging environment and command-line values). Their behaviours differ, but variation inside one subsystem is weaker than across subsystems. The recipe-only set in `runs/main/` is more spread across subsystems.
+* Model output is non-deterministic: rerunning the model stage can select different tasks.

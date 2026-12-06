@@ -1,0 +1,57 @@
+diff --git a/src/click/core.py b/src/click/core.py
+index e4b6b57..732b3a0 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -2991,7 +2991,8 @@ class Option(Parameter):
+         is_flag: bool | None = None,
+         flag_value: t.Any = UNSET,
+         multiple: bool = False,
+-        count: bool = False,
++        count: bool = False,        merge_envvar: bool = False,
++
+         allow_from_autoenv: bool = True,
+         type: types.ParamType[t.Any] | t.Any | None = None,
+         help: str | None = None,
+@@ -3046,6 +3047,10 @@ class Option(Parameter):
+         # without reintroducing parallel "was it explicit?" tracking.
+         self.flag_value = flag_value
+         self.count = count
++        self.merge_envvar = merge_envvar
++
++        if merge_envvar and not multiple:
++            raise ValueError("merge_envvar is only supported for multiple options.")
+         if count and self.default is UNSET:
+             self.default = 0
+ 
+@@ -3627,17 +3632,26 @@ class Option(Parameter):
+     def consume_value(
+         self, ctx: Context, opts: cabc.Mapping[str, Parameter]
+     ) -> tuple[t.Any, ParameterSource]:
+-        """For :class:`Option`, the value can be collected from an interactive prompt
+-        if the option is a flag that needs a value (and the :attr:`prompt` property is
+-        set).
++        """For :class:`Option`, collect the value and handle interactive prompts.
+ 
+-        Additionally, this method handles flag option that are activated without a
+-        value, in which case the :attr:`flag_value` is returned.
++        Multiple options can opt in to combining environment and command-line values
++        with ``merge_envvar``. Environment values precede command-line values.
+ 
+         :meta private:
+         """
+         value, source = super().consume_value(ctx, opts)
+ 
++        if (
++            self.merge_envvar
++            and self.multiple
++            and source is ParameterSource.COMMANDLINE
++            and value is not UNSET
++        ):
++            env_value = self.value_from_envvar(ctx)
++
++            if env_value is not None:
++                value = [*env_value, *value]
++
+         # The parser emits a sentinel when a flag is allowed to be used without a value.
+         # Resolve it to a prompt or to the activation value depending on the option's
+         # configuration.

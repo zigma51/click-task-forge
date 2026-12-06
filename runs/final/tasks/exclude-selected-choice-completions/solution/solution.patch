@@ -1,0 +1,55 @@
+diff --git a/src/click/types.py b/src/click/types.py
+index b6e98a9..dca5c91 100644
+--- a/src/click/types.py
++++ b/src/click/types.py
+@@ -352,6 +352,9 @@ class Choice(ParamType[_ValueT_co], t.Generic[_ValueT_co]):
+ 
+     :param case_sensitive: Set to false to make choices case
+         insensitive. Defaults to true.
++    :param exclude_selected: If true, omit choices already selected for a
++        multiple option from shell completion. Defaults to false.
++
+ 
+     .. versionchanged:: 8.4.0
+         Now generic in the choice value type. Parameterize with the type of
+@@ -373,10 +376,14 @@ class Choice(ParamType[_ValueT_co], t.Generic[_ValueT_co]):
+     case_sensitive: bool
+ 
+     def __init__(
+-        self, choices: cabc.Iterable[_ValueT_co], case_sensitive: bool = True
++        self,
++        choices: cabc.Iterable[_ValueT_co],
++        case_sensitive: bool = True,
++        exclude_selected: bool = False,
+     ) -> None:
+         self.choices = tuple(choices)
+         self.case_sensitive = case_sensitive
++        self.exclude_selected = exclude_selected
+ 
+     def to_info_dict(self) -> ChoiceInfoDict[_ValueT_co]:
+         return {
+@@ -506,6 +513,24 @@ class Choice(ParamType[_ValueT_co], t.Generic[_ValueT_co]):
+         from click.shell_completion import CompletionItem
+ 
+         str_choices = [self.normalize_choice(choice, ctx) for choice in self.choices]
++        selected: set[str] = set()
++
++        if (
++            self.exclude_selected
++            and param.param_type_name == "option"
++            and param.multiple
++        ):
++            values = ctx.params.get(param.name)
++
++            if values is not None:
++                if not isinstance(values, (tuple, list)):
++                    values = (values,)
++
++                selected = {
++                    self.normalize_choice(choice, ctx) for choice in values
++                }
++
++        str_choices = [choice for choice in str_choices if choice not in selected]
+         if self.case_sensitive:
+             matched = (c for c in str_choices if c.startswith(incomplete))
+         else:

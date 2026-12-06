@@ -66,6 +66,7 @@ taskforge/            the factory (recipes, analyzer, gates, packaging, pipeline
 taskforge/recipes/    five recipe modules: reference edits + instruction text + feature tests per feature
 taskforge/assets/verify.py   verifier shipped inside every task (/tests/verify.py)
 runs/main/tasks/      the five generated Harbor task packages (sample output)
+runs/final/            SUBMITTED SET: 4 model-generated + 1 recipe task (tasks/, assembled_report.json)
 runs/hybrid/           recorded hybrid run (2 model-generated + 3 recipe tasks): tasks/, forge_report.json
 runs/main/            forge_report.json, REPORT.md, negative_control.json (validation evidence)
 tests/                unit tests for the factory
@@ -86,3 +87,10 @@ python -m taskforge run --repo ../click-upstream --commit cf19179e8e2fd54c601378
 ```
 
 Model-generated tasks take precedence in selection; recipes are the keyless fallback. See VALIDATION.md for the recorded result.
+
+### Combining recorded runs
+
+```bash
+python -m taskforge assemble --repo ../click-upstream --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 \
+  --from runs/llm/tasks8 runs/llm/tasks10 --out runs/final --python "$(which python)" --count 5 --min-model 4
+```
