@@ -40,6 +40,10 @@ def checkout(repo: str | Path, commit: str, dest: str | Path) -> Path:
     return dest
 
 
+def _unescape(s: str) -> str:
+    return s.replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"')
+
+
 def apply_edits(root: str | Path, edits: list[Edit]) -> None:
     """Apply anchored edits; every anchor must occur exactly once in its file."""
     root = Path(root)
@@ -52,6 +56,10 @@ def apply_edits(root: str | Path, edits: list[Edit]) -> None:
                 raise EditError(f"{e.file} does not exist")
             text = f.read_text()
         n = text.count(e.anchor)
+        if n == 0 and "\\n" in e.anchor and "\n" not in e.anchor:
+            # the model double-escaped newlines in its JSON: treat literal \n as a newline
+            e = Edit(e.file, _unescape(e.anchor), _unescape(e.text), e.mode)
+            n = text.count(e.anchor)
         if n != 1:
             raise EditError(f"anchor in {e.file} occurs {n} times (need exactly 1): {e.anchor[:70]!r}")
         if e.mode == "after":
