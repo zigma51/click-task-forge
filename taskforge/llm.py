@@ -13,6 +13,7 @@ import ast
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -35,13 +36,21 @@ class HTTPFailure(LLMError):
         self.code = code
 
 
-def _post(url: str, payload: dict, headers: dict, timeout: int = 300) -> dict:
+TIMEOUT = int(os.environ.get("TASKFORGE_LLM_TIMEOUT", "150"))
+
+
+def _post(url: str, payload: dict, headers: dict, timeout: int | None = None) -> dict:
+    timeout = timeout or TIMEOUT
     req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={"content-type": "application/json", **headers})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read())
     except urllib.error.HTTPError as exc:
         raise HTTPFailure(exc.code, exc.read().decode("utf-8", "replace")) from exc
+    except (TimeoutError, OSError) as exc:
+        if isinstance(exc, urllib.error.URLError) and not isinstance(exc.reason, TimeoutError):
+            raise
+        raise LLMError(f"request timed out after {timeout}s") from exc
 
 
 def _get(url: str, headers: dict, timeout: int = 60) -> dict:
@@ -102,9 +111,17 @@ class Gemini(Provider):
         return r[0] if r else None
 
     def complete(self, system: str, prompt: str) -> str:
+        t0 = time.time()
+        print(f"[forge]   -> {self.model} ({len(prompt)} chars) ...", flush=True)
+        try:
+            return self._complete(system, prompt)
+        finally:
+            print(f"[forge]   <- {self.model} after {time.time() - t0:.0f}s", flush=True)
+
+    def _complete(self, system: str, prompt: str) -> str:
         body = {"systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"}}
+                "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json", "maxOutputTokens": 16000}}
         try:
             out = self._call(body)
         except HTTPFailure as first:

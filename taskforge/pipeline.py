@@ -154,11 +154,16 @@ def run(repo: Path, rev: str, out: Path, work: Path, count: int = 5, python: str
         from .llm import LLMError, LLMProposer
         proposer = LLMProposer(provider, base_root, inv, base, [s.task_id for s in candidates])
         try:
-            for idea in proposer.ideas(llm_candidates):
+            log(f"asking the model for {llm_candidates} feature ideas")
+            ideas = proposer.ideas(llm_candidates)
+            log("ideas: " + ", ".join(i.get("task_id", "?") for i in ideas))
+            for n, idea in enumerate(ideas, 1):
                 try:
+                    log(f"drafting {n}/{len(ideas)}: {idea.get('task_id')}")
                     candidates.append(proposer.draft(idea))
                 except Exception as exc:  # a bad draft is a rejected candidate, not a crash
                     skipped.append({"recipe": "llm:" + str(idea.get("task_id")), "missing": [f"draft failed: {exc}"]})
+                    log(f"  draft failed: {exc}")
         except (LLMError, OSError, ValueError, KeyError) as exc:
             skipped.append({"recipe": "llm", "missing": [f"proposer failed: {exc}"]})
             log(f"LLM proposer failed: {exc}")
