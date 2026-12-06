@@ -257,7 +257,7 @@ class Groq(Provider):
 
     def rank_models(self) -> list[tuple[float, str]]:
         infos = [i for i in self.model_info() if i["id"] in set(self.usable([x["id"] for x in self.model_info()]))
-                 and (i.get("context_length") or 0) >= 16000]
+                 and (i.get("context_length") is None or i.get("context_length") >= 16000)]
         return sorted(((self.score(i), i["id"]) for i in infos), reverse=True)
 
     def probe(self, model: str) -> tuple[bool, float, str]:
@@ -375,6 +375,36 @@ class OpenRouter(Groq):
         return sorted(free, key=lambda m: (rank.get(m, 99), m))
 
 
+class Bynara(Groq):
+    """Bynara router (https://router.bynara.id, key `sk-nry-...` in BYNARA_API_KEY): OpenAI-compatible /v1/chat/completions.
+    Model aliases come from GET /v1/models; the docs name deepseek-v4-flash/pro, kimi-k2.5 and gemini aliases but do not say which are free."""
+    name = "bynara"
+    BASE = "https://router.bynara.id/v1"
+    KEYENV = "BYNARA_API_KEY"
+    DEFAULT_TPM, DEFAULT_LINES = 100000, 140
+    LENGTH_RETRY_CAP = 24000
+    PREFERRED = ["deepseek-v4-pro", "kimi-k2.5", "deepseek-v4-flash", "gemini-3.1-pro", "gemini-flash"]
+
+    def __init__(self, model: str | None = None):
+        super().__init__(model)
+        self.model = model or os.environ.get("TASKFORGE_MODEL") or self.PREFERRED[0]
+        self.max_tokens = int(os.environ.get("TASKFORGE_MAX_TOKENS", "12000"))
+        self.context_symbols = 5
+
+    def extra_body(self) -> dict:
+        return {}
+
+    def usable(self, ids: list[str]) -> list[str]:
+        return [i for i in ids if not re.search(r"whisper|speech|tts|stt|audio|embed|image", i)]
+
+    @staticmethod
+    def score(info: dict) -> float:
+        mid = info["id"].lower()
+        sc = 10.0 + (12 if "pro" in mid else 0) + (8 if re.search(r"deepseek|kimi|glm|qwen|gemini", mid) else 0)
+        sc -= 10 if re.search(r"mini|nano|lite|tiny|small", mid) else 0
+        return sc + (4 if "flash" in mid else 0)
+
+
 class Anthropic(Provider):
     name = "anthropic"
 
@@ -407,7 +437,7 @@ class Stub(Provider):
 
 
 def make_provider(name: str, model: str | None = None) -> Provider:
-    return {"gemini": Gemini, "groq": Groq, "openrouter": OpenRouter, "anthropic": Anthropic}[name](model)
+    return {"gemini": Gemini, "groq": Groq, "openrouter": OpenRouter, "bynara": Bynara, "anthropic": Anthropic}[name](model)
 
 
 # ------------------------------------------------------------------ repository context

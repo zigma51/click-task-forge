@@ -263,3 +263,14 @@ def test_openrouter_switches_model_when_rate_limited(monkeypatch):
     monkeypatch.setattr(o, "_call", call)
     monkeypatch.setattr(o, "rank_models", lambda: [(9.0, "a:free"), (8.0, "b:free")])
     assert o.complete("s", "p") == "{}" and o.model == "b:free"
+
+
+def test_bynara_provider(monkeypatch):
+    monkeypatch.delenv("BYNARA_API_KEY", raising=False)
+    with pytest.raises(llm.LLMError, match="BYNARA_API_KEY"):
+        llm.Bynara()
+    monkeypatch.setenv("BYNARA_API_KEY", "sk-nry-x")
+    b = llm.make_provider("bynara")
+    assert b.BASE == "https://router.bynara.id/v1" and b.model == "deepseek-v4-pro" and b.extra_body() == {}
+    assert b.usable(["deepseek-v4-pro", "whisper-large", "kimi-k2.5"]) == ["deepseek-v4-pro", "kimi-k2.5"]
+    assert b.score({"id": "deepseek-v4-pro"}) > b.score({"id": "deepseek-v4-flash"}) > b.score({"id": "tiny-mini"})
