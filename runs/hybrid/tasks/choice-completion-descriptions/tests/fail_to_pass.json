@@ -1,0 +1,14 @@
+[
+ "tests/test_forge_choice_completion_descriptions.py::test_case_insensitive_completion_uses_the_original_choice_for_description_lookup",
+ "tests/test_forge_choice_completion_descriptions.py::test_choices_missing_from_the_description_mapping_have_no_help",
+ "tests/test_forge_choice_completion_descriptions.py::test_conversion_still_returns_the_original_choice_value",
+ "tests/test_forge_choice_completion_descriptions.py::test_descriptions_are_attached_to_the_matching_choice",
+ "tests/test_forge_choice_completion_descriptions.py::test_descriptions_do_not_appear_in_cli_help",
+ "tests/test_forge_choice_completion_descriptions.py::test_descriptions_do_not_change_choice_info_dict",
+ "tests/test_forge_choice_completion_descriptions.py::test_descriptions_do_not_change_cli_choice_acceptance",
+ "tests/test_forge_choice_completion_descriptions.py::test_descriptions_do_not_change_completion_values_or_order",
+ "tests/test_forge_choice_completion_descriptions.py::test_descriptions_must_be_a_mapping_or_none",
+ "tests/test_forge_choice_completion_descriptions.py::test_empty_description_is_preserved",
+ "tests/test_forge_choice_completion_descriptions.py::test_mapping_implementations_other_than_dict_are_supported",
+ "tests/test_forge_choice_completion_descriptions.py::test_prefix_matching_only_returns_matching_descriptions"
+]

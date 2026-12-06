@@ -66,6 +66,7 @@ taskforge/            the factory (recipes, analyzer, gates, packaging, pipeline
 taskforge/recipes/    five recipe modules: reference edits + instruction text + feature tests per feature
 taskforge/assets/verify.py   verifier shipped inside every task (/tests/verify.py)
 runs/main/tasks/      the five generated Harbor task packages (sample output)
+runs/hybrid/           recorded hybrid run (2 model-generated + 3 recipe tasks): tasks/, forge_report.json
 runs/main/            forge_report.json, REPORT.md, negative_control.json (validation evidence)
 tests/                unit tests for the factory
 TECHNICAL.md  VALIDATION.md  docs/
@@ -75,3 +76,13 @@ TECHNICAL.md  VALIDATION.md  docs/
 
 The starting repository, pallets/click, is BSD-3-Clause; every `task.toml` records it under `[metadata] license`. The reference
 patches are derivative of click and carry the same licence. The factory code is the team's own work.
+
+## Hybrid run (model-generated tasks)
+
+```bash
+export AICREDITS_API_KEY=...   # or put it in .env
+python -m taskforge run --repo ../click-upstream --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 \
+  --out runs/hybrid --python "$(which python)" --llm aicredits --llm-model openai/gpt-6-luna --llm-candidates 10
+```
+
+Model-generated tasks take precedence in selection; recipes are the keyless fallback. See VALIDATION.md for the recorded result.

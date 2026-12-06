@@ -70,11 +70,11 @@ pin commit -> baseline suite -> analyze seams -> propose candidates -> build ora
 ## Components, tools and models (declared)
 
 * Python 3.13, pytest 9.2.0, `ast`/`tokenize`/`git` for analysis, Harbor 0.25.0 (`harbor lint` only; see VALIDATION.md).
-* **Models.** The default run calls no model. The submitted recipes (code, instructions, tests) were written with the assistance of
+* **Models.** The default (recipe-only) run calls no model; the hybrid run adds `openai/gpt-6-luna` via AICredits. The submitted recipes (code, instructions, tests) were written with the assistance of
   Claude Sonnet 5.5 during development and reviewed by running the gates. The optional model stage supports Groq (`GROQ_API_KEY`, default `openai/gpt-oss-120b`, OpenAI-compatible endpoint), Gemini (`GEMINI_API_KEY`,
   model from `TASKFORGE_MODEL`, default `gemini-2.5-pro`) and Claude (`ANTHROPIC_API_KEY`, default `claude-sonnet-5-5`); keys come only from
   environment variables. Declare the model actually used in any run you report. No third-party task generators were reused.
 * Reused: the pallets/click repository (BSD-3-Clause) as the target, the Harbor task format.
 
 
-Note: the model-driven stage was run once against a real model (qwen/qwen3.7-flash:free via BazaarLink); it produced 0 accepted tasks (see VALIDATION.md). Submitted tasks are recipe-generated.
+Models used in the recorded hybrid run (`runs/hybrid/`): `openai/gpt-6-luna` through the AICredits gateway (OpenAI-compatible, `AICREDITS_API_KEY`) proposed and drafted features and repaired drafts from gate feedback. Two of the five selected tasks are model-generated; the other three come from the recipe stage (authored with Claude Sonnet 5.5). Earlier trials with `qwen/qwen3.7-flash:free` (BazaarLink) produced no accepted tasks (VALIDATION.md).

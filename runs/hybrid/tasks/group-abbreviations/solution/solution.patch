@@ -1,0 +1,52 @@
+diff --git a/src/click/core.py b/src/click/core.py
+index e4b6b57..e1aaaed 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -1737,6 +1737,7 @@ class Group(Command):
+         no_args_is_help: bool | None = None,
+         subcommand_metavar: str | None = None,
+         chain: bool = False,
++        allow_abbrev: bool = False,
+         result_callback: t.Callable[..., t.Any] | None = None,
+         **kwargs: t.Any,
+     ) -> None:
+@@ -1755,6 +1756,7 @@ class Group(Command):
+ 
+         self.no_args_is_help = no_args_is_help
+         self.invoke_without_command = invoke_without_command
++        self.allow_abbrev = allow_abbrev
+ 
+         if subcommand_metavar is None:
+             # When the group can run without a subcommand, the leading command
+@@ -2099,6 +2101,31 @@ class Group(Command):
+             cmd_name = ctx.token_normalize_func(cmd_name)
+             cmd = self.get_command(ctx, cmd_name)
+ 
++        # Optionally accept an unambiguous prefix of a visible command name.
++        if cmd is None and self.allow_abbrev and cmd_name:
++            matches = []
++
++            for name in self.list_commands(ctx):
++                if not name.startswith(cmd_name):
++                    continue
++
++                candidate = self.get_command(ctx, name)
++
++                if candidate is not None and not candidate.hidden:
++                    matches.append(name)
++
++            matches.sort()
++
++            if len(matches) == 1:
++                cmd_name = matches[0]
++                cmd = self.get_command(ctx, cmd_name)
++            elif matches and not ctx.resilient_parsing:
++                ctx.fail(
++                    _("Ambiguous command {name!r}. Could be: {options}.").format(
++                        name=cmd_name, options=", ".join(matches)
++                    )
++                )
++
+         # If we don't find the command we want to show an error message
+         # to the user that it was not provided.  However, there is
+         # something else we should do: if the first argument looks like

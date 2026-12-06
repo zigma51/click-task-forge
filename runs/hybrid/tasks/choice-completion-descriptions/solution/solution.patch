@@ -1,0 +1,62 @@
+diff --git a/src/click/types.py b/src/click/types.py
+index b6e98a9..92b7461 100644
+--- a/src/click/types.py
++++ b/src/click/types.py
+@@ -514,6 +514,57 @@ class Choice(ParamType[_ValueT_co], t.Generic[_ValueT_co]):
+ 
+         return [CompletionItem(c) for c in matched]
+ 
++    def __init__(self, choices, case_sensitive=True, descriptions=None):
++        if descriptions is not None and not isinstance(descriptions, cabc.Mapping):
++            raise TypeError("'descriptions' must be a mapping or None.")
++
++        self.choices = choices
++        self.case_sensitive = case_sensitive
++        self.choice_completion_descriptions = (
++            {} if descriptions is None else dict(descriptions)
++        )
++
++    def shell_complete(
++        self, ctx: Context, param: Parameter, incomplete: str
++    ) -> list[CompletionItem]:
++        """Complete choices that start with the incomplete value.
++
++        :param ctx: Invocation context for this command.
++        :param param: The parameter that is requesting completion.
++        :param incomplete: Value being completed. May be empty.
++
++        .. versionadded:: 8.0
++        """
++        from click.shell_completion import CompletionItem
++
++        str_choices = [self.normalize_choice(choice, ctx) for choice in self.choices]
++
++        if self.case_sensitive:
++            matched = (
++                (choice, normalized)
++                for choice, normalized in zip(self.choices, str_choices)
++                if normalized.startswith(incomplete)
++            )
++        else:
++            incomplete = incomplete.lower()
++            matched = (
++                (choice, normalized)
++                for choice, normalized in zip(self.choices, str_choices)
++                if normalized.lower().startswith(incomplete)
++            )
++
++        items = []
++
++        for choice, normalized in matched:
++            try:
++                help = self.choice_completion_descriptions.get(choice)
++            except TypeError:
++                help = None
++
++            items.append(CompletionItem(normalized, help=help))
++
++        return items
++
+ 
+ class DateTimeInfoDict(ParamTypeInfoDict):
+     formats: cabc.Sequence[str]
