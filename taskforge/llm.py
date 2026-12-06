@@ -45,7 +45,7 @@ def _post(url: str, payload: dict, headers: dict, timeout: int | None = None, re
         try:
             return _post_once(url, payload, headers, timeout)
         except HTTPFailure as exc:
-            if attempt == retries or exc.code not in (500, 502, 503, 504, 429):
+            if attempt == retries or exc.code not in (500, 502, 503, 504, 429) or re.search(r"insufficient credit|payment_required", str(exc), re.I):
                 raise
             wait = _retry_after(exc) if exc.code == 429 else 5 * 3 ** attempt
             if wait is None and exc.code == 429:
