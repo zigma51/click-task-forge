@@ -92,9 +92,10 @@ def evaluate(repo: Path, base: str, spec: FeatureSpec, work: Path, python: str, 
 
 
 def select(accepted: list[dict], n: int) -> tuple[list[dict], list[dict]]:
-    """Greedy diversity selection: at most one task per subsystem first, then the rest by novelty of behaviours."""
+    """Greedy diversity selection: model-generated tasks first, at most one task per subsystem, then the rest by novelty of behaviours."""
     order = {"hard": 0, "medium": 1, "easy": 2}
-    pool = sorted(accepted, key=lambda r: (order.get(r["difficulty"], 3), -len(r["behaviours"])))
+    # model-proposed tasks win ties for a subsystem slot: the factory should invent tasks, recipes are the fallback
+    pool = sorted(accepted, key=lambda r: (r.get("origin") != "llm", order.get(r["difficulty"], 3), -len(r["behaviours"])))
     chosen: list[dict] = []
     used_sub: set[str] = set()
     used_beh: set[str] = set()
