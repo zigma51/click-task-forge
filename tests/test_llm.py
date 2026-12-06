@@ -113,3 +113,14 @@ def test_gemini_quota_429_tries_next_model(monkeypatch):
     monkeypatch.setattr(g, "_call", fake_call)
     monkeypatch.setattr(g, "available_models", lambda: ["gemini-2.5-pro", "gemini-3.8-flash", "gemini-3.5-flash"])
     assert g.complete("s", "p") == "{}" and g.model == "gemini-3.5-flash"
+
+
+def test_dotenv_loads_without_overriding(tmp_path, monkeypatch):
+    from taskforge.dotenv import load_dotenv
+    (tmp_path / ".env").write_text("# c\nGEMINI_API_KEY=\"abc\"\nexport TASKFORGE_MODEL=m1\nEXISTING=file\nEMPTY=\n")
+    monkeypatch.setenv("EXISTING", "real")
+    for k in ("GEMINI_API_KEY", "TASKFORGE_MODEL", "EMPTY"):
+        monkeypatch.delenv(k, raising=False)
+    assert load_dotenv(tmp_path) == [tmp_path / ".env"]
+    assert os.environ["GEMINI_API_KEY"] == "abc" and os.environ["TASKFORGE_MODEL"] == "m1"
+    assert os.environ["EXISTING"] == "real" and "EMPTY" not in os.environ

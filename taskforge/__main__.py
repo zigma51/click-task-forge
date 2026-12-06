@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from . import pipeline
+from .dotenv import load_dotenv
 from .llm import make_provider
 from .repo import resolve_commit
 
@@ -30,6 +31,7 @@ def main(argv=None) -> int:
     v.add_argument("--repo", required=True)
     v.add_argument("rev")
     a = p.parse_args(argv)
+    load_dotenv()
     if a.cmd == "verify-commit":
         print(resolve_commit(a.repo, a.rev))
         return 0
