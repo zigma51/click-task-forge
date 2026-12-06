@@ -78,13 +78,18 @@ class Gemini(Provider):
                 if "generateContent" in m.get("supportedGenerationMethods", [])]
 
     @staticmethod
-    def ranked(models: list[str]) -> list[str]:
-        """Usable text models, best first: stable pro, stable flash, newer flash, '-latest' aliases, then previews."""
-        text = [m for m in models if m.startswith(("gemini-", "gemma-")) and not re.search(r"image|audio|tts|embed|live|vision|nano|banana|customtools", m)]
-        stable = [m for m in text if not re.search(r"preview|exp|latest|lite|gemma", m)]
-        order = (sorted((m for m in stable if "-pro" in m), reverse=True) + sorted((m for m in stable if "-flash" in m), reverse=True)
-                 + sorted(m for m in text if "latest" in m and "lite" not in m) + sorted((m for m in text if "preview" in m and "lite" not in m), reverse=True)
-                 + sorted(m for m in text if "lite" in m and "image" not in m))
+    def _version(name: str) -> tuple:
+        return tuple(int(x) for x in re.findall(r"\d+", name.split("-flash")[0].split("-pro")[0].split("-lite")[0]))
+
+    @classmethod
+    def ranked(cls, models: list[str]) -> list[str]:
+        """Usable text models, best first: stable pro, stable flash (newest version first), '-latest' aliases, previews, lite."""
+        text = [m for m in models if m.startswith("gemini-") and not re.search(r"image|audio|tts|embed|live|vision|nano|banana|customtools|omni|robotics|computer", m)]
+        stable = [m for m in text if not re.search(r"preview|exp|latest|lite", m)]
+        newest = lambda ms: sorted(ms, key=cls._version, reverse=True)  # noqa: E731
+        order = (newest(m for m in stable if "-pro" in m) + newest(m for m in stable if "-flash" in m)
+                 + sorted(m for m in text if "latest" in m and "lite" not in m)
+                 + newest(m for m in text if "preview" in m and "lite" not in m) + newest(m for m in text if "lite" in m))
         seen: list[str] = []
         for m in order:
             if m not in seen:
@@ -103,11 +108,11 @@ class Gemini(Provider):
         try:
             out = self._call(body)
         except HTTPFailure as first:
-            if first.code != 404:
+            if first.code not in (404, 429):
                 raise
             print(f"[forge] model {self.model!r} failed ({first}); trying other models of this key", flush=True)
             tried = [self.model]
-            for alt in self.ranked(self.available_models()):
+            for alt in self.ranked(self.available_models())[:10]:
                 if alt in tried:
                     continue
                 tried.append(alt)
@@ -118,10 +123,11 @@ class Gemini(Provider):
                     break
                 except HTTPFailure as exc:
                     print(f"[forge]   {alt!r}: {exc}", flush=True)
-                    if exc.code != 404:
+                    if exc.code not in (404, 429):
                         raise
             else:
-                raise LLMError(f"no usable Gemini model for this key; tried {tried}") from first
+                raise LLMError(f"no Gemini model worked for this key (404 = retired/unavailable, 429 = free-tier quota); tried {tried}. "
+                               "Wait for the quota to reset, enable billing for the key, or pass --llm-model.") from first
         try:
             return "".join(p["text"] for p in out["candidates"][0]["content"]["parts"])
         except (KeyError, IndexError) as exc:

@@ -65,6 +65,7 @@ def test_end_to_end_with_stub_and_repair(tmp_path):
 def test_gemini_model_picker_prefers_newest_stable_pro():
     models = ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-pro-exp", "gemini-2.5-flash-image", "gemini-3-pro-preview", "gemini-2.5-pro-tts", "text-embedding-004"]
     assert llm.Gemini.pick(models) == "gemini-2.5-pro"
+    assert llm.Gemini.ranked(["gemini-2.5-flash", "gemini-omni-1.2-flash", "gemini-3.8-flash", "gemini-3.5-flash"])[0] == "gemini-3.8-flash"
     assert llm.Gemini.ranked(models)[:2] == ["gemini-2.5-pro", "gemini-2.5-flash"]
     assert llm.Gemini.pick(["gemini-2.5-flash", "gemini-2.0-flash"]) == "gemini-2.5-flash"
     assert llm.Gemini.pick(["text-embedding-004"]) is None
@@ -98,3 +99,17 @@ def test_gemini_skips_listed_but_failing_model(monkeypatch):
     monkeypatch.setattr(g, "_call", fake_call)
     monkeypatch.setattr(g, "available_models", lambda: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-3.5-flash"])
     assert g.complete("s", "p") == "{}" and g.model == "gemini-3.5-flash"  # newest stable flash first
+
+
+def test_gemini_quota_429_tries_next_model(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    g = llm.Gemini("gemini-2.5-pro")
+
+    def fake_call(body):
+        if g.model != "gemini-3.5-flash":
+            raise llm.HTTPFailure(429 if g.model != "gemini-2.5-pro" else 404, "quota")
+        return {"candidates": [{"content": {"parts": [{"text": "{}"}]}}]}
+
+    monkeypatch.setattr(g, "_call", fake_call)
+    monkeypatch.setattr(g, "available_models", lambda: ["gemini-2.5-pro", "gemini-3.8-flash", "gemini-3.5-flash"])
+    assert g.complete("s", "p") == "{}" and g.model == "gemini-3.5-flash"
