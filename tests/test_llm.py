@@ -211,7 +211,7 @@ def test_openrouter_defaults_and_free_filter(monkeypatch):
     assert o.model.endswith(":free") and o.tpm >= 60000 and o.context_symbols == 5
     ids = ["anthropic/claude-x", "foo/bar:free", "qwen/qwen3-coder:free", "openai/gpt-oss-120b:free"]
     assert o.usable(ids) == ["openai/gpt-oss-120b:free", "qwen/qwen3-coder:free", "foo/bar:free"]
-    assert o.room("s", "p" * 9000) == 8000
+    assert o.room("s", "p" * 9000) == 12000
 
 
 def test_model_scoring_prefers_big_coder_models(monkeypatch):
@@ -234,3 +234,18 @@ def test_auto_select_skips_failing_probe(monkeypatch):
 
     monkeypatch.setattr(o, "probe", probe)
     assert o.auto_select() == "b:free" and o.model == "b:free"
+
+
+def test_truncated_reply_is_retried_with_more_room(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    o = llm.OpenRouter()
+    sizes = []
+
+    def call(s, p, json_mode=True, max_tokens=None):
+        sizes.append(max_tokens)
+        done = len(sizes) > 1
+        return {"choices": [{"message": {"content": "{}" if done else '{"a": "cut'}, "finish_reason": "stop" if done else "length"}]}
+
+    monkeypatch.setattr(o, "_call", call)
+    assert o.complete("s", "p") == "{}" and sizes[1] == 2 * sizes[0]
+    assert o.extra_body()["reasoning"]["effort"] == "low"

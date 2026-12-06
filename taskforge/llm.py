@@ -191,6 +191,7 @@ class Groq(Provider):
     KEYENV = "GROQ_API_KEY"
     EXTRA_HEADERS: dict = {}
     DEFAULT_TPM, DEFAULT_LINES = 8000, 60
+    LENGTH_RETRY_CAP = 8000
     PREFERRED = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "qwen/qwen3-32b", "openai/gpt-oss-20b", "llama-3.1-8b-instant"]
 
     def __init__(self, model: str | None = None):
@@ -202,6 +203,12 @@ class Groq(Provider):
         self.tpm = int(os.environ.get("TASKFORGE_TPM", str(self.DEFAULT_TPM)))          # tokens-per-minute limit of the key's tier (prompt + max_tokens must fit)
         self.context_lines = int(os.environ.get("TASKFORGE_CONTEXT_LINES", str(self.DEFAULT_LINES)))
         self.context_symbols = 3
+
+    def extra_body(self) -> dict:
+        """Reasoning models: keep thinking short so the JSON fits in max_tokens."""
+        if "gpt-oss" in self.model or "qwen3" in self.model:
+            return {"reasoning_effort": os.environ.get("TASKFORGE_REASONING", "low")}
+        return {}
 
     def room(self, system: str, prompt: str) -> int:
         """Output tokens that still fit under the per-request token limit after the prompt."""
@@ -216,8 +223,7 @@ class Groq(Provider):
         body = {"model": self.model, "temperature": 0.3, "max_tokens": max_tokens or self.max_tokens,
                 **({"response_format": {"type": "json_object"}} if json_mode else {}),
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
-        if "gpt-oss" in self.model or "qwen3" in self.model:   # reasoning models: keep thinking short so the JSON fits in max_tokens
-            body["reasoning_effort"] = os.environ.get("TASKFORGE_REASONING", "low")
+        body.update(self.extra_body())
         return _post(f"{self.BASE}/chat/completions", body,
                      {"authorization": f"Bearer {self.key}", "user-agent": "click-task-forge/0.1", **self.EXTRA_HEADERS})
 
@@ -307,6 +313,11 @@ class Groq(Provider):
                 self.model = alts[0]
                 out = self._call(system, prompt, max_tokens=room)
             choice = out["choices"][0]
+            if choice.get("finish_reason") == "length" and self.LENGTH_RETRY_CAP > room:
+                bigger = min(room * 2, self.LENGTH_RETRY_CAP)
+                print(f"[forge] reply cut off at {room} tokens; retrying once with {bigger}", flush=True)
+                out = self._call(system, prompt, max_tokens=bigger)
+                choice = out["choices"][0]
             text = choice["message"].get("content") or ""
             if not text.strip():
                 raise LLMError(f"empty reply (finish_reason={choice.get('finish_reason')}); raise TASKFORGE_MAX_TOKENS or lower TASKFORGE_REASONING")
@@ -326,14 +337,19 @@ class OpenRouter(Groq):
     KEYENV = "OPENROUTER_API_KEY"
     EXTRA_HEADERS = {"HTTP-Referer": "https://github.com/zigma51/click-task-forge", "X-Title": "click-task-forge"}
     DEFAULT_TPM, DEFAULT_LINES = 60000, 140
+    LENGTH_RETRY_CAP = 24000
     PREFERRED = ["openai/gpt-oss-120b:free", "qwen/qwen3-coder:free", "deepseek/deepseek-chat-v3.1:free", "z-ai/glm-4.5-air:free",
                  "meta-llama/llama-3.3-70b-instruct:free", "openai/gpt-oss-20b:free"]
 
     def __init__(self, model: str | None = None):
         super().__init__(model)
         self.model = model or os.environ.get("TASKFORGE_MODEL") or self.PREFERRED[0]
-        self.max_tokens = int(os.environ.get("TASKFORGE_MAX_TOKENS", "8000"))
+        self.max_tokens = int(os.environ.get("TASKFORGE_MAX_TOKENS", "12000"))
         self.context_symbols = 5
+
+    def extra_body(self) -> dict:
+        # OpenRouter's unified reasoning control: spend few tokens thinking so the JSON is not cut off
+        return {"reasoning": {"effort": os.environ.get("TASKFORGE_REASONING", "low")}}
 
     def usable(self, ids: list[str]) -> list[str]:
         free = [i for i in ids if i.endswith(":free")]
