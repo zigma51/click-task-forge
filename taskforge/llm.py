@@ -36,7 +36,7 @@ class HTTPFailure(LLMError):
         self.code = code
 
 
-TIMEOUT = int(os.environ.get("TASKFORGE_LLM_TIMEOUT", "150"))
+TIMEOUT = int(os.environ.get("TASKFORGE_LLM_TIMEOUT", "600"))
 
 
 def _post(url: str, payload: dict, headers: dict, timeout: int | None = None) -> dict:
@@ -121,9 +121,17 @@ class Gemini(Provider):
     def _complete(self, system: str, prompt: str) -> str:
         body = {"systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json", "maxOutputTokens": 16000}}
+                "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json", "maxOutputTokens": 16000,
+                                     "thinkingConfig": {"thinkingLevel": os.environ.get("TASKFORGE_THINKING", "low")}}}
         try:
-            out = self._call(body)
+            try:
+                out = self._call(body)
+            except HTTPFailure as bad:
+                if bad.code != 400 or "thinking" not in str(bad).lower():
+                    raise
+                print("[forge] model rejects thinkingConfig; retrying without it", flush=True)
+                body["generationConfig"].pop("thinkingConfig")
+                out = self._call(body)
         except HTTPFailure as first:
             if first.code not in (404, 429):
                 raise
