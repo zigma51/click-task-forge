@@ -48,6 +48,8 @@ def _post(url: str, payload: dict, headers: dict, timeout: int | None = None, re
             if attempt == retries or exc.code not in (500, 502, 503, 504, 429):
                 raise
             wait = _retry_after(exc) if exc.code == 429 else 5 * 3 ** attempt
+            if wait is None and exc.code == 429:
+                wait = 15 * (attempt + 1)          # shared upstream pools give no hint: back off 15s, 30s, 45s
             if wait is None or wait > 90:
                 raise
             print(f"[forge]   HTTP {exc.code}, retrying in {wait:.0f}s ({attempt + 1}/{retries})", flush=True)
@@ -350,6 +352,22 @@ class OpenRouter(Groq):
     def extra_body(self) -> dict:
         # OpenRouter's unified reasoning control: spend few tokens thinking so the JSON is not cut off
         return {"reasoning": {"effort": os.environ.get("TASKFORGE_REASONING", "low")}}
+
+    def complete(self, system: str, prompt: str) -> str:
+        """Like Groq.complete, but when a free model stays rate-limited upstream, move on to the next best free model."""
+        tried = [self.model]
+        while True:
+            try:
+                return super().complete(system, prompt)
+            except HTTPFailure as exc:
+                if exc.code != 429 or len(tried) >= 4:
+                    raise
+                nxt = next((m for _, m in self.rank_models() if m not in tried), None)
+                if not nxt:
+                    raise
+                print(f"[forge] {self.model} still rate-limited ({str(exc)[:90]}...); switching to {nxt}", flush=True)
+                self.model = nxt
+                tried.append(nxt)
 
     def usable(self, ids: list[str]) -> list[str]:
         free = [i for i in ids if i.endswith(":free")]

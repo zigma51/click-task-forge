@@ -249,3 +249,17 @@ def test_truncated_reply_is_retried_with_more_room(monkeypatch):
     monkeypatch.setattr(o, "_call", call)
     assert o.complete("s", "p") == "{}" and sizes[1] == 2 * sizes[0]
     assert o.extra_body()["reasoning"]["effort"] == "low"
+
+
+def test_openrouter_switches_model_when_rate_limited(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    o = llm.OpenRouter("a:free")
+
+    def call(s, p, json_mode=True, max_tokens=None):
+        if o.model == "a:free":
+            raise llm.HTTPFailure(429, "shared pool")
+        return {"choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}]}
+
+    monkeypatch.setattr(o, "_call", call)
+    monkeypatch.setattr(o, "rank_models", lambda: [(9.0, "a:free"), (8.0, "b:free")])
+    assert o.complete("s", "p") == "{}" and o.model == "b:free"
