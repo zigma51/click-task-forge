@@ -46,6 +46,7 @@ def main(argv=None) -> int:
     s.add_argument("--count", type=int, default=5)
     s.add_argument("--python", default=sys.executable)
     s.add_argument("--only", nargs="*")
+    s.add_argument("--min-model", type=int, default=0, help="take up to N model-generated tasks first, then fill with other subsystems")
     v = sub.add_parser("verify-commit", help="print the full 40-char sha for a rev")
     v.add_argument("--repo", required=True)
     v.add_argument("rev")
@@ -63,7 +64,7 @@ def main(argv=None) -> int:
     if a.cmd == "assemble":
         from .assemble import assemble
         rep = assemble(Path(a.repo).resolve(), a.commit, [Path(x).resolve() for x in a.sources], Path(a.out).resolve(),
-                       Path(a.work).resolve(), a.python, a.count, a.only)
+                       Path(a.work).resolve(), a.python, a.count, a.only, a.min_model)
         print(f"\nselected {len(rep['selected'])}/{a.count}: {rep['selected_origins']}")
         return 0 if len(rep["selected"]) >= a.count else 1
     rep = pipeline.run(Path(a.repo).resolve(), a.commit, Path(a.out).resolve(), Path(a.work).resolve(), a.count, a.python, a.mutants, a.only,

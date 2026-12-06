@@ -22,7 +22,7 @@ def _meta(pkg: Path) -> dict:
 
 
 def assemble(repo: Path, rev: str, sources: list[Path], out: Path, work: Path, python: str, count: int = 5,
-             names: list[str] | None = None) -> dict:
+             names: list[str] | None = None, min_model: int = 0) -> dict:
     base = resolve_commit(repo, rev)
     found: dict[str, tuple[Path, Path]] = {}
     for src in sources:
@@ -43,7 +43,18 @@ def assemble(repo: Path, rev: str, sources: list[Path], out: Path, work: Path, p
         report.append(rec)
         if v["ok"]:
             cands.append(rec)
-    chosen, rest = select(cands, count)
+    if min_model:
+        # take up to `min_model` model-generated tasks first (distinct subsystems preferred), then fill the rest
+        # from the remaining tasks in subsystems not used yet
+        llm = [c for c in cands if c["origin"] == "llm"]
+        chosen, _ = select(llm, min(min_model, count))
+        left = [c for c in cands if c not in chosen]
+        used = {c["subsystem"] for c in chosen}
+        fresh = [c for c in left if c["subsystem"] not in used] or left
+        extra, _ = select(fresh, count - len(chosen))
+        chosen += extra
+    else:
+        chosen, rest = select(cands, count)
     dest = out / "tasks"
     dest.mkdir(parents=True, exist_ok=True)
     for r in chosen:
@@ -51,7 +62,7 @@ def assemble(repo: Path, rev: str, sources: list[Path], out: Path, work: Path, p
         if target.exists():
             shutil.rmtree(target)
         shutil.copytree(found[r["task_id"]][1], target)
-    rep = {"base_commit": base, "requested": count, "selected": [r["task_id"] for r in chosen],
+    rep = {"base_commit": base, "min_model": min_model, "requested": count, "selected": [r["task_id"] for r in chosen],
            "selected_origins": {r["task_id"]: r["origin"] for r in chosen}, "candidates": report}
     (out / "assembled_report.json").write_text(json.dumps(rep, indent=2))
     return rep
