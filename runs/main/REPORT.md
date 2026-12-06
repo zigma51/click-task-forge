@@ -1,6 +1,6 @@
 # Task factory run: pallets/click @ `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`
 
-Baseline suite: {'passed': 2434, 'skipped': 24, 'xfailed': 1}  |  elapsed 107.7s
+Baseline suite: {'passed': 2434, 'skipped': 24, 'xfailed': 1}  |  elapsed 98.2s
 
 | candidate | accepted | f2p | mutation (killed/total) | gates failed | selected | nop | oracle |
 |---|---|---|---|---|---|---|---|

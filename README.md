@@ -59,3 +59,8 @@ runs/main/            forge_report.json, REPORT.md, negative_control.json (valid
 tests/                unit tests for the factory
 TECHNICAL.md  VALIDATION.md  docs/
 ```
+
+## Licensing
+
+The starting repository, pallets/click, is BSD-3-Clause; every `task.toml` records it under `[metadata] license`. The reference
+patches are derivative of click and carry the same licence. The factory code is the team's own work.
