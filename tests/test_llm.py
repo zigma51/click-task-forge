@@ -120,7 +120,8 @@ def test_dotenv_loads_without_overriding(tmp_path, monkeypatch):
     (tmp_path / ".env").write_text("# c\nGEMINI_API_KEY=\"abc\"\nexport TASKFORGE_MODEL=m1\nEXISTING=file\nEMPTY=\n")
     monkeypatch.setenv("EXISTING", "real")
     for k in ("GEMINI_API_KEY", "TASKFORGE_MODEL", "EMPTY"):
-        monkeypatch.delenv(k, raising=False)
+        monkeypatch.setenv(k, "x")      # registers the variable with monkeypatch so it is restored (removed) after the test
+        monkeypatch.delenv(k)
     assert load_dotenv(tmp_path) == [tmp_path / ".env"]
     assert os.environ["GEMINI_API_KEY"] == "abc" and os.environ["TASKFORGE_MODEL"] == "m1"
     assert os.environ["EXISTING"] == "real" and "EMPTY" not in os.environ
@@ -199,3 +200,15 @@ def test_groq_output_budget_respects_tpm(monkeypatch):
     assert 1800 <= small <= 6000 and small + (6500 / 3.0) < 8000
     with pytest.raises(llm.LLMError, match="TPM"):
         g.room("s", "p" * 20000)
+
+
+def test_openrouter_defaults_and_free_filter(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    with pytest.raises(llm.LLMError, match="OPENROUTER_API_KEY"):
+        llm.OpenRouter()
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    o = llm.make_provider("openrouter")
+    assert o.model.endswith(":free") and o.tpm >= 60000 and o.context_symbols == 5
+    ids = ["anthropic/claude-x", "foo/bar:free", "qwen/qwen3-coder:free", "openai/gpt-oss-120b:free"]
+    assert o.usable(ids) == ["openai/gpt-oss-120b:free", "qwen/qwen3-coder:free", "foo/bar:free"]
+    assert o.room("s", "p" * 9000) == 8000

@@ -188,16 +188,19 @@ class Groq(Provider):
     """Groq's OpenAI-compatible endpoint (GROQ_API_KEY). Free tiers have small tokens-per-minute limits; 429s are retried."""
     name = "groq"
     BASE = "https://api.groq.com/openai/v1"
+    KEYENV = "GROQ_API_KEY"
+    EXTRA_HEADERS: dict = {}
+    DEFAULT_TPM, DEFAULT_LINES = 8000, 60
     PREFERRED = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "qwen/qwen3-32b", "openai/gpt-oss-20b", "llama-3.1-8b-instant"]
 
     def __init__(self, model: str | None = None):
-        self.key = os.environ.get("GROQ_API_KEY")
+        self.key = os.environ.get(self.KEYENV)
         if not self.key:
-            raise LLMError("set GROQ_API_KEY")
+            raise LLMError(f"set {self.KEYENV}")
         self.model = model or os.environ.get("TASKFORGE_MODEL") or self.PREFERRED[0]
         self.max_tokens = int(os.environ.get("TASKFORGE_MAX_TOKENS", "6000"))
-        self.tpm = int(os.environ.get("TASKFORGE_TPM", "8000"))          # tokens-per-minute limit of the key's tier (prompt + max_tokens must fit)
-        self.context_lines = int(os.environ.get("TASKFORGE_CONTEXT_LINES", "60"))
+        self.tpm = int(os.environ.get("TASKFORGE_TPM", str(self.DEFAULT_TPM)))          # tokens-per-minute limit of the key's tier (prompt + max_tokens must fit)
+        self.context_lines = int(os.environ.get("TASKFORGE_CONTEXT_LINES", str(self.DEFAULT_LINES)))
         self.context_symbols = 3
 
     def room(self, system: str, prompt: str) -> int:
@@ -216,11 +219,14 @@ class Groq(Provider):
         if "gpt-oss" in self.model or "qwen3" in self.model:   # reasoning models: keep thinking short so the JSON fits in max_tokens
             body["reasoning_effort"] = os.environ.get("TASKFORGE_REASONING", "low")
         return _post(f"{self.BASE}/chat/completions", body,
-                     {"authorization": f"Bearer {self.key}", "user-agent": "click-task-forge/0.1"})
+                     {"authorization": f"Bearer {self.key}", "user-agent": "click-task-forge/0.1", **self.EXTRA_HEADERS})
 
     def available_models(self) -> list[str]:
-        out = _get(f"{self.BASE}/models", {"authorization": f"Bearer {self.key}", "user-agent": "click-task-forge/0.1"})
-        return [m["id"] for m in out.get("data", []) if not re.search(r"whisper|tts|guard|embed|distil|vision-preview", m["id"])]
+        out = _get(f"{self.BASE}/models", {"authorization": f"Bearer {self.key}", "user-agent": "click-task-forge/0.1", **self.EXTRA_HEADERS})
+        return self.usable([m["id"] for m in out.get("data", []) if not re.search(r"whisper|tts|guard|embed|distil|vision-preview", m["id"])])
+
+    def usable(self, ids: list[str]) -> list[str]:
+        return ids
 
     def complete(self, system: str, prompt: str) -> str:
         t0 = time.time()
@@ -260,6 +266,30 @@ class Groq(Provider):
             print(f"[forge]   <- {self.model} after {time.time() - t0:.0f}s", flush=True)
 
 
+class OpenRouter(Groq):
+    """OpenRouter (OPENROUTER_API_KEY). Defaults to free ':free' models: no tight tokens-per-minute cap, but a daily request cap
+    (about 50/day without credits) and shared, sometimes slow capacity; model availability changes, so unknown models fall back to
+    whatever free model the API lists."""
+    name = "openrouter"
+    BASE = "https://openrouter.ai/api/v1"
+    KEYENV = "OPENROUTER_API_KEY"
+    EXTRA_HEADERS = {"HTTP-Referer": "https://github.com/zigma51/click-task-forge", "X-Title": "click-task-forge"}
+    DEFAULT_TPM, DEFAULT_LINES = 60000, 140
+    PREFERRED = ["openai/gpt-oss-120b:free", "qwen/qwen3-coder:free", "deepseek/deepseek-chat-v3.1:free", "z-ai/glm-4.5-air:free",
+                 "meta-llama/llama-3.3-70b-instruct:free", "openai/gpt-oss-20b:free"]
+
+    def __init__(self, model: str | None = None):
+        super().__init__(model)
+        self.model = model or os.environ.get("TASKFORGE_MODEL") or self.PREFERRED[0]
+        self.max_tokens = int(os.environ.get("TASKFORGE_MAX_TOKENS", "8000"))
+        self.context_symbols = 5
+
+    def usable(self, ids: list[str]) -> list[str]:
+        free = [i for i in ids if i.endswith(":free")]
+        rank = {m: n for n, m in enumerate(self.PREFERRED)}
+        return sorted(free, key=lambda m: (rank.get(m, 99), m))
+
+
 class Anthropic(Provider):
     name = "anthropic"
 
@@ -292,7 +322,7 @@ class Stub(Provider):
 
 
 def make_provider(name: str, model: str | None = None) -> Provider:
-    return {"gemini": Gemini, "groq": Groq, "anthropic": Anthropic}[name](model)
+    return {"gemini": Gemini, "groq": Groq, "openrouter": OpenRouter, "anthropic": Anthropic}[name](model)
 
 
 # ------------------------------------------------------------------ repository context

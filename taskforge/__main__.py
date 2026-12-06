@@ -23,7 +23,7 @@ def main(argv=None) -> int:
     r.add_argument("--mutants", type=int, default=60)
     r.add_argument("--python", default=sys.executable, help="interpreter with pytest (and click deps) installed")
     r.add_argument("--only", nargs="*")
-    r.add_argument("--llm", choices=["gemini", "groq", "anthropic"], help="also let a model propose and draft new features (needs GEMINI_API_KEY / GROQ_API_KEY / ANTHROPIC_API_KEY)")
+    r.add_argument("--llm", choices=["gemini", "groq", "openrouter", "anthropic"], help="also let a model propose and draft new features (needs GEMINI_API_KEY / GROQ_API_KEY / OPENROUTER_API_KEY / ANTHROPIC_API_KEY)")
     r.add_argument("--llm-model", help="model name (default: TASKFORGE_MODEL or provider default; Gemini falls back to the best model the key can use)")
     r.add_argument("--llm-candidates", type=int, default=6)
     r.add_argument("--llm-only", action="store_true", help="do not use the built-in recipes")
