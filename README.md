@@ -70,7 +70,7 @@ harbor run -p runs/final/tasks/exclusive-options -a nop    -k 1 -o jobs --no-del
 harbor run -p runs/final/tasks/exclusive-options -a oracle -k 1 -o jobs --no-delete -y   # expect reward 1.0
 ```
 
-See `VALIDATION.md` for exactly what has and has not been executed (**Docker was not available where this was built**).
+See `VALIDATION.md` for exactly what has and has not been executed (`harbor run` nop/oracle was verified on all five tasks with Docker Desktop; the model stage still needs your own API key).
 
 ## Layout
 
@@ -112,7 +112,7 @@ python -m taskforge assemble --repo ../click-upstream --commit cf19179e8e2fd54c6
 
 ## Known limits for reviewers
 
-* `harbor run` (Docker) was not executed by the authors: the nop/oracle matrix was emulated with each package's own `tests/verify.py`; `harbor lint` is clean.
+* `harbor run` (nop/oracle) was executed by the authors on all five tasks with Harbor 0.25.0 and Docker Desktop: nop = 0.0, oracle = 1.0. The earlier emulation via each package's `tests/verify.py` agreed with it, except that the base image needed `less`, which is now installed.
 * The root `Dockerfile` and `Makefile` were not built or run by the authors.
 * The model stage needs your own API key and is non-deterministic; the recipe stage needs no key.
 

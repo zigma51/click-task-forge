@@ -50,10 +50,7 @@ Development of the factory itself produced these rejections, each caught by a ga
 
 ## What was NOT executed (honest limitations)
 
-* **No Docker daemon was available in the build environment**, so `harbor run` (nop and oracle, with the Dockerfile build) was never run.
-  The nop/oracle numbers above come from running the package's own `tests/verify.py` (the file `test.sh` calls) against local checkouts
-  with the same pinned commit and Python 3.13. The Dockerfile follows the Harbor layout (`/app`, `/tests`, `/solution`, `/logs/verifier`)
-  and passes `harbor lint`, but has not been built. Please run the two `harbor run` commands in the README where Docker is available.
+* **Superseded:** the build environment had no Docker, so the first validation was emulated. `harbor run` was later executed on a Mac with Docker Desktop for all five tasks (see the Real Harbor run section below). Still not executed: the root `Dockerfile` and `Makefile`.
 * No LLM agent was run against the tasks, so task difficulty (pass rate) is not measured.
 * **Model-driven stage, measured results.** (1) `qwen/qwen3.7-flash:free` via BazaarLink: 0 of 7 drafts passed the gates (anchors that did not match click's source, syntax errors). (2) `openai/gpt-6-luna` via AICredits, hybrid run (`runs/hybrid/`, 6 recipe + 10 model candidates, up to 2 repair rounds each): 16 candidates evaluated, 7 accepted by all gates (5 recipe, 2 model), selection of 5 = 2 model-generated (`merge-multiple-option-sources`, `choice-completion-descriptions`, accepted after 2 and 1 repair rounds) + 3 recipe tasks; every selected task validated with nop 0.0 and oracle 1.0. Model candidates rejected by the gates: 8 of 10 (reference solution failing its own tests, anchors not matching click's source, mutation score 0.76 and 0.762 below 0.85). The gates rejected every unsound model draft, so no unvalidated model output reached a package. Model output is non-deterministic: a rerun may select different tasks, so the submitted `runs/hybrid/` is the recorded run.
 * The baseline was run on one Python version (3.13); the container uses `python:3.13-slim`.
