@@ -228,6 +228,57 @@ class Groq(Provider):
     def usable(self, ids: list[str]) -> list[str]:
         return ids
 
+    def model_info(self) -> list[dict]:
+        out = _get(f"{self.BASE}/models", {"authorization": f"Bearer {self.key}", "user-agent": "click-task-forge/0.1", **self.EXTRA_HEADERS})
+        return out.get("data", [])
+
+    @staticmethod
+    def score(info: dict) -> float:
+        """Heuristic suitability for writing code + tests as JSON: size, coder/reasoning bias, long context, JSON-mode support."""
+        mid = info["id"].lower()
+        m = re.findall(r"(\d+(?:\.\d+)?)b", mid)
+        size = max((float(x) for x in m), default=30.0)
+        sc = min(size, 700) ** 0.5 * 3                      # bigger is better, with diminishing returns
+        sc += 12 if "coder" in mid else 0
+        sc += 6 if re.search(r"gpt-oss|deepseek|qwen3|glm|kimi|minimax|llama-3\.[1-9]|mistral-large|gemini", mid) else 0
+        sc -= 15 if re.search(r"vl|vision|image|audio|guard|embed|tts|nano|mini|tiny|lite|small", mid) else 0
+        sc += min(info.get("context_length") or 0, 200000) / 40000
+        params = info.get("supported_parameters") or []
+        sc += 4 if "response_format" in params or "structured_outputs" in params else 0
+        return sc
+
+    def rank_models(self) -> list[tuple[float, str]]:
+        infos = [i for i in self.model_info() if i["id"] in set(self.usable([x["id"] for x in self.model_info()]))
+                 and (i.get("context_length") or 0) >= 16000]
+        return sorted(((self.score(i), i["id"]) for i in infos), reverse=True)
+
+    def probe(self, model: str) -> tuple[bool, float, str]:
+        """One tiny JSON request: does the model answer, with valid JSON, and how fast?"""
+        old, self.model = self.model, model
+        t0 = time.time()
+        try:
+            reply = self.complete("Answer with JSON only.", 'Return {"sum": 17+25, "words": ["alpha","beta"]} with the sum computed.')
+            ok = _json(reply).get("sum") == 42
+            return ok, time.time() - t0, "" if ok else "wrong answer"
+        except Exception as exc:  # noqa: BLE001 - a probe failure just disqualifies the model
+            return False, time.time() - t0, str(exc)[:120]
+        finally:
+            self.model = old
+
+    def auto_select(self, top: int = 5) -> str:
+        """Rank the key's models, probe the best few, and return the highest-scoring one that answers correctly in time."""
+        ranked = self.rank_models()
+        if not ranked:
+            raise LLMError("no models found for this key")
+        print(f"[forge] {len(ranked)} candidate models; probing the top {min(top, len(ranked))}", flush=True)
+        for score, mid in ranked[:top]:
+            ok, secs, why = self.probe(mid)
+            print(f"[forge]   {mid:<55} score {score:5.1f}  {'ok' if ok else 'FAIL'} {secs:5.1f}s {why}", flush=True)
+            if ok and secs < 90:
+                self.model = mid
+                return mid
+        raise LLMError("none of the top models answered a probe; pass --llm-model explicitly")
+
     def complete(self, system: str, prompt: str) -> str:
         t0 = time.time()
         print(f"[forge]   -> {self.model} ({len(prompt)} chars) ...", flush=True)

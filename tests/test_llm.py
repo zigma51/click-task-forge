@@ -212,3 +212,25 @@ def test_openrouter_defaults_and_free_filter(monkeypatch):
     ids = ["anthropic/claude-x", "foo/bar:free", "qwen/qwen3-coder:free", "openai/gpt-oss-120b:free"]
     assert o.usable(ids) == ["openai/gpt-oss-120b:free", "qwen/qwen3-coder:free", "foo/bar:free"]
     assert o.room("s", "p" * 9000) == 8000
+
+
+def test_model_scoring_prefers_big_coder_models(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    o = llm.OpenRouter()
+    big = o.score({"id": "qwen/qwen3-coder-480b-a35b:free", "context_length": 262144, "supported_parameters": ["response_format"]})
+    mid = o.score({"id": "meta-llama/llama-3.3-70b-instruct:free", "context_length": 131072, "supported_parameters": []})
+    small = o.score({"id": "google/gemma-3-4b-it:free", "context_length": 32000, "supported_parameters": []})
+    vision = o.score({"id": "qwen/qwen2.5-vl-72b-instruct:free", "context_length": 32000, "supported_parameters": []})
+    assert big > mid > small and mid > vision
+
+
+def test_auto_select_skips_failing_probe(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    o = llm.OpenRouter()
+    monkeypatch.setattr(o, "rank_models", lambda: [(50.0, "a:free"), (40.0, "b:free")])
+
+    def probe(m):
+        return (m == "b:free", 3.0, "" if m == "b:free" else "429")
+
+    monkeypatch.setattr(o, "probe", probe)
+    assert o.auto_select() == "b:free" and o.model == "b:free"

@@ -11,6 +11,13 @@ from .llm import make_provider
 from .repo import resolve_commit
 
 
+def _provider(a):
+    prov = make_provider(a.llm, None if a.llm_model == "auto" else a.llm_model)
+    if a.llm_model == "auto":
+        print(f"[forge] auto-selected model: {prov.auto_select()}", flush=True)
+    return prov
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="taskforge", description="Automated Harbor task factory for pallets/click")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -27,16 +34,25 @@ def main(argv=None) -> int:
     r.add_argument("--llm-model", help="model name (default: TASKFORGE_MODEL or provider default; Gemini falls back to the best model the key can use)")
     r.add_argument("--llm-candidates", type=int, default=6)
     r.add_argument("--llm-only", action="store_true", help="do not use the built-in recipes")
+    m = sub.add_parser("models", help="list and probe the models a key can use, and print the best one for this job")
+    m.add_argument("--llm", choices=["groq", "openrouter"], required=True)
+    m.add_argument("--top", type=int, default=5)
     v = sub.add_parser("verify-commit", help="print the full 40-char sha for a rev")
     v.add_argument("--repo", required=True)
     v.add_argument("rev")
     a = p.parse_args(argv)
     load_dotenv()
+    if a.cmd == "models":
+        prov = make_provider(a.llm)
+        for score, mid in prov.rank_models()[:15]:
+            print(f"{score:6.1f}  {mid}")
+        print("best (probed):", prov.auto_select(a.top))
+        return 0
     if a.cmd == "verify-commit":
         print(resolve_commit(a.repo, a.rev))
         return 0
     rep = pipeline.run(Path(a.repo).resolve(), a.commit, Path(a.out).resolve(), Path(a.work).resolve(), a.count, a.python, a.mutants, a.only,
-                       provider=make_provider(a.llm, a.llm_model) if a.llm else None, llm_candidates=a.llm_candidates if a.llm else 0,
+                       provider=_provider(a) if a.llm else None, llm_candidates=a.llm_candidates if a.llm else 0,
                        use_recipes=not a.llm_only)
     ok = len(rep["selected"]) >= a.count
     print(f"\nselected {len(rep['selected'])}/{a.count}: {rep['selected']}")
