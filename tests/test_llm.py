@@ -132,7 +132,7 @@ def test_groq_requires_key_and_parses(monkeypatch):
         llm.Groq()
     monkeypatch.setenv("GROQ_API_KEY", "k")
     g = llm.make_provider("groq")
-    monkeypatch.setattr(g, "_call", lambda s, p: {"choices": [{"message": {"content": "{\"ok\": 1}"}}]})
+    monkeypatch.setattr(g, "_call", lambda s, p, **kw: {"choices": [{"message": {"content": "{\"ok\": 1}"}}]})
     assert g.complete("s", "p") == '{"ok": 1}'
 
 
@@ -140,7 +140,7 @@ def test_groq_model_fallback(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "k")
     g = llm.Groq("gone-model")
 
-    def call(s, p):
+    def call(s, p, **kw):
         if g.model == "gone-model":
             raise llm.HTTPFailure(404, "model_not_found")
         return {"choices": [{"message": {"content": "{}"}}]}
