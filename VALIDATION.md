@@ -54,7 +54,8 @@ Development of the factory itself produced these rejections, each caught by a ga
   The nop/oracle numbers above come from running the package's own `tests/verify.py` (the file `test.sh` calls) against local checkouts
   with the same pinned commit and Python 3.13. The Dockerfile follows the Harbor layout (`/app`, `/tests`, `/solution`, `/logs/verifier`)
   and passes `harbor lint`, but has not been built. Please run the two `harbor run` commands in the README where Docker is available.
-* No LLM agent was run against the tasks, so task difficulty (pass rate) is not measured. The model-driven generation stage (`--llm`) was only exercised with a scripted stub model; it has never called a real API.
+* No LLM agent was run against the tasks, so task difficulty (pass rate) is not measured.
+* **Model-driven stage, measured result (negative).** Run on 2026-12-06 with `qwen/qwen3.7-flash:free` via BazaarLink: 8 ideas, 7 drafts parsed (1 failed to parse), 0 of 7 passed the gates after up to 2 repair rounds each (0/5 selected). Rejections: anchors that did not match click's real source (about half), syntax or indentation errors in the model's edits, and an undefined name in the reference solution. The gates rejected every one, so no unvalidated model output reached a package. The submitted tasks come from the recipe stage; this run shows the stage works end to end and that a small free model is not strong enough for it.
 * The baseline was run on one Python version (3.13); the container uses `python:3.13-slim`.
 * Mutation operators are text-level and the mutants that remain are not classified as equivalent automatically.
 * `harbor lint` rule `shared-verifier` is ignored on purpose: tests must run in the agent's container to check the agent's edits to `/app`.

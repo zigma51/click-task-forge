@@ -75,3 +75,6 @@ pin commit -> baseline suite -> analyze seams -> propose candidates -> build ora
   model from `TASKFORGE_MODEL`, default `gemini-2.5-pro`) and Claude (`ANTHROPIC_API_KEY`, default `claude-sonnet-5-5`); keys come only from
   environment variables. Declare the model actually used in any run you report. No third-party task generators were reused.
 * Reused: the pallets/click repository (BSD-3-Clause) as the target, the Harbor task format.
+
+
+Note: the model-driven stage was run once against a real model (qwen/qwen3.7-flash:free via BazaarLink); it produced 0 accepted tasks (see VALIDATION.md). Submitted tasks are recipe-generated.
