@@ -1,0 +1,217 @@
+"""Optional model-driven proposer: reads the repository, proposes NEW features, drafts instruction + reference edits + tests.
+
+Everything the model produces is untrusted: it goes through exactly the same gates as the hand-written recipes
+(anchor check, oracle, regression suite, baseline-fail, mutation, clarity, novelty). Failed candidates are sent back to
+the model with the gate output for up to `max_repairs` attempts.
+
+Providers (declare the one you use in TECHNICAL.md): gemini (GEMINI_API_KEY), anthropic (ANTHROPIC_API_KEY), stub (tests).
+Keys are read from environment variables only.
+"""
+from __future__ import annotations
+
+import ast
+import json
+import os
+import re
+import urllib.request
+from pathlib import Path
+
+from .recipes.base import Edit, FeatureSpec
+
+DEFAULT_MODELS = {"gemini": "gemini-2.5-pro", "anthropic": "claude-sonnet-5-5"}
+FOCUS_FILES = ["src/click/core.py", "src/click/types.py", "src/click/termui.py", "src/click/parser.py", "src/click/formatting.py",
+               "src/click/decorators.py", "src/click/utils.py", "src/click/shell_completion.py"]
+
+
+class LLMError(RuntimeError):
+    pass
+
+
+# ------------------------------------------------------------------ providers
+def _post(url: str, payload: dict, headers: dict, timeout: int = 300) -> dict:
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={"content-type": "application/json", **headers})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read())
+
+
+class Provider:
+    name = "base"
+
+    def complete(self, system: str, prompt: str) -> str:  # pragma: no cover - interface
+        raise NotImplementedError
+
+
+class Gemini(Provider):
+    name = "gemini"
+
+    def __init__(self, model: str | None = None):
+        self.key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        if not self.key:
+            raise LLMError("set GEMINI_API_KEY")
+        self.model = model or os.environ.get("TASKFORGE_MODEL") or DEFAULT_MODELS["gemini"]
+
+    def complete(self, system: str, prompt: str) -> str:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+        out = _post(url, {"systemInstruction": {"parts": [{"text": system}]},
+                          "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                          "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"}},
+                    {"x-goog-api-key": self.key})
+        try:
+            return "".join(p["text"] for p in out["candidates"][0]["content"]["parts"])
+        except (KeyError, IndexError) as exc:
+            raise LLMError(f"unexpected Gemini response: {str(out)[:300]}") from exc
+
+
+class Anthropic(Provider):
+    name = "anthropic"
+
+    def __init__(self, model: str | None = None):
+        self.key = os.environ.get("ANTHROPIC_API_KEY")
+        if not self.key:
+            raise LLMError("set ANTHROPIC_API_KEY")
+        self.model = model or os.environ.get("TASKFORGE_MODEL") or DEFAULT_MODELS["anthropic"]
+
+    def complete(self, system: str, prompt: str) -> str:
+        out = _post("https://api.anthropic.com/v1/messages",
+                    {"model": self.model, "max_tokens": 16000, "system": system, "messages": [{"role": "user", "content": prompt}]},
+                    {"x-api-key": self.key, "anthropic-version": "2023-06-01"})
+        return "".join(b.get("text", "") for b in out.get("content", []))
+
+
+class Stub(Provider):
+    """Replays canned answers (tests / offline demos). `answers` is a list consumed in order."""
+    name = "stub"
+
+    def __init__(self, answers: list[str]):
+        self.answers = list(answers)
+        self.prompts: list[str] = []
+
+    def complete(self, system: str, prompt: str) -> str:
+        self.prompts.append(prompt)
+        if not self.answers:
+            raise LLMError("stub exhausted")
+        return self.answers.pop(0)
+
+
+def make_provider(name: str) -> Provider:
+    return {"gemini": Gemini, "anthropic": Anthropic}[name]()
+
+
+# ------------------------------------------------------------------ repository context
+def symbol_source(root: Path, file: str, symbol: str, max_lines: int = 160) -> str:
+    """Source of `Class.method` / `Class` / `function` (first max_lines lines) located with ast."""
+    text = (root / file).read_text()
+    tree = ast.parse(text)
+    parts = symbol.split(".")
+    nodes = tree.body
+    node = None
+    for part in parts:
+        node = next((n for n in nodes if isinstance(n, (ast.ClassDef, ast.FunctionDef)) and n.name == part), None)
+        if node is None:
+            return ""
+        nodes = getattr(node, "body", [])
+    seg = ast.get_source_segment(text, node) or ""
+    return "\n".join(seg.splitlines()[:max_lines])
+
+
+def inventory_outline(inv: set[tuple[str, str]]) -> str:
+    lines = []
+    for f in FOCUS_FILES:
+        syms = sorted(s for (ff, s) in inv if ff == f and not s.split(".")[-1].startswith("_"))
+        if syms:
+            lines.append(f"{f}: " + ", ".join(syms[:140]))
+    return "\n".join(lines)
+
+
+SYSTEM = """You are a senior maintainer of pallets/click designing evaluation tasks for AI coding agents.
+You propose NEW FEATURES (never bug fixes) that do not exist in click at the given commit or upstream, are realistic for the
+library, and are testable with pytest without network access. Answer with JSON only."""
+
+PROPOSE = """Repository: pallets/click at commit {base}. Existing outline of public symbols:
+
+{outline}
+
+Features already chosen or exist (do NOT repeat or rename them): {taken}
+
+Propose {n} distinct feature ideas. They must differ in behaviour, rules and interactions (not wording), touch different parts of
+the code, and each must be implementable in roughly 20-120 changed lines. Return JSON:
+{{"ideas": [{{"task_id": "kebab-case", "title": "...", "subsystem": "types|parameters|commands|help|prompts|completion|other",
+"behaviours": ["short tags"], "summary": "2-3 sentences", "symbols": [["src/click/core.py", "Class.method"], ...]}}]}}
+`symbols` lists the existing code the change must touch (at most 5)."""
+
+DRAFT = """Feature to implement in click at commit {base}:
+{idea}
+
+Source of the symbols it touches (exact text, use it for anchors):
+{sources}
+
+Write the complete task. Return JSON with keys:
+- "instruction": the requirement document (markdown) the solving agent will see. State the exact API, every behaviour and edge case the
+  tests check, exact error messages/wording, and the constraints "all existing tests must keep passing" and "do not change
+  to_info_dict() output" if relevant. It is the ONLY thing the solver sees, so every assertion in the tests must follow from it.
+- "edits": the reference implementation as anchored text edits: [{{"file": "...", "anchor": "...", "text": "...", "mode": "after|before|replace"}}].
+  Each anchor must occur EXACTLY ONCE in that file at this commit (copy it verbatim from the sources above, include enough lines to be unique).
+  Do not import heavy modules at module level (click has a light-imports test).
+- "test_source": a pytest file (uses `import click` and click.testing.CliRunner; at least 12 tests; covers defaults, edge cases, error
+  messages, interactions with existing options; must NOT need network). Tests must fail before the edits and pass after.
+- "novelty_patterns": 1-3 regexes that match the new feature's identifiers and must not occur in current click.
+JSON only."""
+
+REPAIR = """Your previous draft of task "{task_id}" failed the automatic gates:
+{reasons}
+
+Previous JSON:
+{previous}
+
+Fix the problem(s) and return the full corrected JSON (same keys). Anchors must occur exactly once; keep tests deterministic."""
+
+
+def _json(text: str) -> dict:
+    text = text.strip()
+    m = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+    if m:
+        text = m.group(1)
+    return json.loads(text)
+
+
+def spec_from_json(idea: dict, data: dict) -> FeatureSpec:
+    edits = [Edit(e["file"], e["anchor"], e["text"], e.get("mode", "after")) for e in data["edits"]]
+    for key in ("instruction", "test_source"):
+        if not isinstance(data.get(key), str) or len(data[key]) < 50:
+            raise LLMError(f"missing {key}")
+    if not edits:
+        raise LLMError("no edits")
+    task_id = re.sub(r"[^a-z0-9-]+", "-", idea["task_id"].lower()).strip("-")
+    return FeatureSpec(task_id=task_id, title=idea.get("title", task_id), recipe="llm-" + idea.get("subsystem", "other"),
+                       subsystem=idea.get("subsystem", "other"), behaviours=list(idea.get("behaviours", [])),
+                       instruction=data["instruction"], edits=edits, test_source=data["test_source"],
+                       novelty_patterns=list(data.get("novelty_patterns") or []), difficulty=idea.get("difficulty", "medium"),
+                       origin="llm", params={"idea": idea.get("summary", ""), "symbols": idea.get("symbols", [])})
+
+
+class LLMProposer:
+    def __init__(self, provider: Provider, root: Path, inventory: set[tuple[str, str]], base: str, taken: list[str]):
+        self.p, self.root, self.inv, self.base, self.taken = provider, root, inventory, base, taken
+
+    def ideas(self, n: int) -> list[dict]:
+        out = self.p.complete(SYSTEM, PROPOSE.format(base=self.base, outline=inventory_outline(self.inv), taken=", ".join(self.taken), n=n))
+        return _json(out)["ideas"][:n]
+
+    def draft(self, idea: dict) -> FeatureSpec:
+        sources = []
+        for f, sym in idea.get("symbols", [])[:5]:
+            src = symbol_source(self.root, f, sym)
+            if src:
+                sources.append(f"### {f} :: {sym}\n{src}")
+        out = self.p.complete(SYSTEM, DRAFT.format(base=self.base, idea=json.dumps(idea), sources="\n\n".join(sources) or "(none found)"))
+        spec = spec_from_json(idea, _json(out))
+        spec.params["raw"] = out
+        return spec
+
+    def repair(self, spec: FeatureSpec, reasons: list[str]) -> FeatureSpec:
+        out = self.p.complete(SYSTEM, REPAIR.format(task_id=spec.task_id, reasons="\n".join(f"- {r}" for r in reasons)[:3000],
+                                                    previous=spec.params.get("raw", "")[:12000]))
+        new = spec_from_json({"task_id": spec.task_id, "title": spec.title, "subsystem": spec.subsystem,
+                              "behaviours": spec.behaviours, **{"summary": spec.params.get("idea", "")}}, _json(out))
+        new.params["raw"], new.params["idea"], new.params["symbols"] = out, spec.params.get("idea"), spec.params.get("symbols")
+        return new

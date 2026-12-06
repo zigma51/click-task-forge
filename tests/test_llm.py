@@ -1,0 +1,62 @@
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from taskforge import llm
+from taskforge.recipes.help_groups import HelpGroupsRecipe
+
+CLICK = os.environ.get("CLICK_REPO")
+BASE = "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+
+
+def _draft(spec, anchor_ok=True):
+    edits = [{"file": e.file, "anchor": e.anchor if anchor_ok or i else "NOT IN THE FILE", "text": e.text, "mode": e.mode}
+             for i, e in enumerate(spec.edits)]
+    return json.dumps({"instruction": spec.instruction, "edits": edits, "test_source": spec.test_source,
+                       "novelty_patterns": spec.novelty_patterns})
+
+
+IDEAS = json.dumps({"ideas": [{"task_id": "Stub Help Headings", "title": "t", "subsystem": "help", "behaviours": ["x"],
+                               "summary": "s", "symbols": [["src/click/core.py", "Command.format_options"]]}]})
+
+
+def test_json_extraction_from_fenced_block():
+    assert llm._json('```json\n{"a": 1}\n```') == {"a": 1}
+
+
+def test_spec_from_json_rejects_incomplete():
+    with pytest.raises(llm.LLMError):
+        llm.spec_from_json({"task_id": "x"}, {"instruction": "short", "edits": [], "test_source": ""})
+
+
+def test_provider_requires_key(monkeypatch):
+    for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    with pytest.raises(llm.LLMError):
+        llm.Gemini()
+
+
+@pytest.mark.skipif(not CLICK, reason="set CLICK_REPO to a click clone")
+def test_symbol_source_and_outline(tmp_path):
+    from taskforge import analyzer
+    from taskforge.repo import checkout
+    root = checkout(CLICK, BASE, tmp_path / "w")
+    assert "def format_options" in llm.symbol_source(root, "src/click/core.py", "Command.format_options")
+    assert "src/click/core.py" in llm.inventory_outline(analyzer.inventory(root))
+
+
+@pytest.mark.skipif(not CLICK, reason="set CLICK_REPO to a click clone")
+def test_end_to_end_with_stub_and_repair(tmp_path):
+    """Model answers: ideas, a draft with a broken anchor, then a repaired draft -> accepted after one repair."""
+    from taskforge import pipeline
+    spec = HelpGroupsRecipe().build(None)[0]
+    stub = llm.Stub([IDEAS, _draft(spec, anchor_ok=False), _draft(spec)])
+    rep = pipeline.run(Path(CLICK), BASE, tmp_path / "tasks", tmp_path / "work", count=1, python=os.environ.get("PYTHON", "python"),
+                       mutants=10, provider=stub, llm_candidates=1, use_recipes=False)
+    rec = rep["candidates"][0]
+    assert rec["origin"] == "llm" and rec["repairs"] == 1 and rec["accepted"]
+    assert "anchor" in stub.prompts[-1]          # the gate failure was fed back to the model
+    assert rep["selected"] == ["stub-help-headings"]
+    assert (tmp_path / "tasks" / "stub-help-headings" / "task.toml").exists()

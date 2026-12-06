@@ -117,7 +117,8 @@ def select(accepted: list[dict], n: int) -> tuple[list[dict], list[dict]]:
 
 
 def run(repo: Path, rev: str, out: Path, work: Path, count: int = 5, python: str = sys.executable,
-        mutants: int = 60, only: list[str] | None = None) -> dict:
+        mutants: int = 60, only: list[str] | None = None, provider=None, llm_candidates: int = 0,
+        use_recipes: bool = True, max_repairs: int = 2) -> dict:
     t0 = time.time()
     base = resolve_commit(repo, rev)
     assert len(base) == 40
@@ -138,7 +139,7 @@ def run(repo: Path, rev: str, out: Path, work: Path, count: int = 5, python: str
 
     candidates: list[FeatureSpec] = []
     skipped: list[dict] = []
-    for R in ALL_RECIPES:
+    for R in (ALL_RECIPES if use_recipes else []):
         recipe = R()
         miss = analyzer.missing_seams(inv, recipe.seams)
         if miss:
@@ -148,13 +149,39 @@ def run(repo: Path, rev: str, out: Path, work: Path, count: int = 5, python: str
         for spec in recipe.build(inv):
             if only is None or spec.task_id in only:
                 candidates.append(spec)
+    proposer = None
+    if provider is not None and llm_candidates:
+        from .llm import LLMError, LLMProposer
+        proposer = LLMProposer(provider, base_root, inv, base, [s.task_id for s in candidates])
+        try:
+            for idea in proposer.ideas(llm_candidates):
+                try:
+                    candidates.append(proposer.draft(idea))
+                except Exception as exc:  # a bad draft is a rejected candidate, not a crash
+                    skipped.append({"recipe": "llm:" + str(idea.get("task_id")), "missing": [f"draft failed: {exc}"]})
+        except (LLMError, OSError, ValueError, KeyError) as exc:
+            skipped.append({"recipe": "llm", "missing": [f"proposer failed: {exc}"]})
+            log(f"LLM proposer failed: {exc}")
     log(f"{len(candidates)} candidates proposed")
 
     records = []
+    specs: dict[str, FeatureSpec] = {}
     for spec in candidates:
-        log(f"evaluating {spec.task_id}")
-        rec = evaluate(repo, base, spec, work, python, base_src, baseline_ids, mutants)
-        log(f"  accepted={rec['accepted']} gates={rec['gates']} reasons={rec['reasons']}")
+        attempt = 0
+        while True:
+            log(f"evaluating {spec.task_id}" + (f" (repair {attempt})" if attempt else ""))
+            rec = evaluate(repo, base, spec, work, python, base_src, baseline_ids, mutants)
+            rec["origin"], rec["repairs"] = spec.origin, attempt
+            log(f"  accepted={rec['accepted']} gates={rec['gates']} reasons={rec['reasons']}")
+            if rec["accepted"] or spec.origin != "llm" or proposer is None or attempt >= max_repairs:
+                break
+            attempt += 1
+            try:
+                spec = proposer.repair(spec, rec["reasons"])
+            except Exception as exc:
+                rec["reasons"].append(f"repair failed: {exc}")
+                break
+        specs[spec.task_id] = spec
         records.append(rec)
 
     accepted = [r for r in records if r["accepted"]]
@@ -163,7 +190,6 @@ def run(repo: Path, rev: str, out: Path, work: Path, count: int = 5, python: str
         r["reasons"].append("not selected: overlaps an already selected task (diversity rule)")
     log("selected: " + ", ".join(r["task_id"] for r in chosen))
 
-    specs = {s.task_id: s for s in candidates}
     validation = []
     for r in chosen:
         spec = specs[r["task_id"]]

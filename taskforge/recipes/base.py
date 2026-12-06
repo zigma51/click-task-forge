@@ -33,6 +33,7 @@ class FeatureSpec:
     novelty_patterns: list[str]  # regexes that must NOT match upstream sources (feature must be new)
     difficulty: str = "medium"
     params: dict = field(default_factory=dict)
+    origin: str = "recipe"  # recipe | llm
     existing_phrases: list[str] = field(default_factory=list)  # output text produced by pre-existing click behaviour
 
     @property

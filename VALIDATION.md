@@ -54,7 +54,7 @@ Development of the factory itself produced these rejections, each caught by a ga
   The nop/oracle numbers above come from running the package's own `tests/verify.py` (the file `test.sh` calls) against local checkouts
   with the same pinned commit and Python 3.13. The Dockerfile follows the Harbor layout (`/app`, `/tests`, `/solution`, `/logs/verifier`)
   and passes `harbor lint`, but has not been built. Please run the two `harbor run` commands in the README where Docker is available.
-* No LLM agent was run against the tasks, so task difficulty (pass rate) is not measured; the `difficulty` tag is the recipe author's estimate.
+* No LLM agent was run against the tasks, so task difficulty (pass rate) is not measured. The model-driven generation stage (`--llm`) was only exercised with a scripted stub model; it has never called a real API.
 * The baseline was run on one Python version (3.13); the container uses `python:3.13-slim`.
 * Mutation operators are text-level and the mutants that remain are not classified as equivalent automatically.
 * `harbor lint` rule `shared-verifier` is ignored on purpose: tests must run in the agent's container to check the agent's edits to `/app`.

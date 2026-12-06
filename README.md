@@ -39,6 +39,17 @@ pip install harbor==0.25.0 && harbor lint --ignore shared-verifier runs/main/tas
 
 `make all` runs steps 3 and 4. A `Dockerfile` for the factory itself is included (`docker build -t taskforge .`).
 
+### Model-driven generation (optional)
+
+```bash
+export GEMINI_API_KEY=...            # or ANTHROPIC_API_KEY with --llm anthropic; never commit keys
+python -m taskforge run --repo /tmp/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 \
+       --out runs/llm/tasks --python "$(which python)" --llm gemini --llm-candidates 8 --llm-only
+```
+
+The model proposes and drafts features; the same gates accept or reject them (up to 2 repair rounds each). Untested against a real
+endpoint, see TECHNICAL.md.
+
 ## Running a generated task with Harbor
 
 ```bash
