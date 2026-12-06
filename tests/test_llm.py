@@ -184,3 +184,9 @@ def test_groq_json_failure_retries_same_model_without_json_mode(monkeypatch):
     monkeypatch.setattr(g, "_call", call)
     assert g.complete("s", "p") == "{}"
     assert [x[:2] for x in seen] == [("openai/gpt-oss-120b", True), ("openai/gpt-oss-120b", False)]
+
+
+def test_json_extracts_from_prose_and_reports_preview():
+    assert llm._json('Sure! Here it is:\n{"a": {"b": 2}}\nHope that helps') == {"a": {"b": 2}}
+    with pytest.raises(llm.LLMError, match="starts with"):
+        llm._json("I cannot do that")

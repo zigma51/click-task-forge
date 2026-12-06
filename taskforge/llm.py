@@ -352,11 +352,21 @@ Fix the problem(s) and return the full corrected JSON (same keys). Anchors must 
 
 
 def _json(text: str) -> dict:
-    text = text.strip()
+    """Parse a model reply: plain JSON, a fenced block, or the outermost {...} inside prose. Errors show a preview of the reply."""
+    text = (text or "").strip()
+    tries = [text]
     m = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
     if m:
-        text = m.group(1)
-    return json.loads(text)
+        tries.append(m.group(1).strip())
+    if "{" in text and "}" in text:
+        tries.append(text[text.index("{"): text.rindex("}") + 1])
+    err = None
+    for t in tries:
+        try:
+            return json.loads(t)
+        except json.JSONDecodeError as exc:
+            err = exc
+    raise LLMError(f"reply is not valid JSON ({err}); starts with: {text[:200]!r} ... ends with: {text[-120:]!r}")
 
 
 def spec_from_json(idea: dict, data: dict) -> FeatureSpec:
