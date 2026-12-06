@@ -115,3 +115,6 @@ python -m taskforge assemble --repo ../click-upstream --commit cf19179e8e2fd54c6
 * `harbor run` (Docker) was not executed by the authors: the nop/oracle matrix was emulated with each package's own `tests/verify.py`; `harbor lint` is clean.
 * The root `Dockerfile` and `Makefile` were not built or run by the authors.
 * The model stage needs your own API key and is non-deterministic; the recipe stage needs no key.
+
+
+**Harbor verification:** all five tasks in `runs/final/tasks/` were run with Harbor 0.25.0 and Docker: nop = 0.0, oracle = 1.0 (see VALIDATION.md).

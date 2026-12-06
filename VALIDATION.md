@@ -71,3 +71,18 @@ at the pinned commit (nop 0.0, oracle 1.0 for all 7) and selected 5: **four mode
 * Every model task passed all gates when it was generated (oracle tests pass, feature tests fail on baseline, no regressions, mutation score >= 0.85, clarity, novelty).
 * Variation: two tasks sit in the completion subsystem (descriptions vs excluding selected values) and two in parameters (exclusive options vs merging environment and command-line values). Their behaviours differ, but variation inside one subsystem is weaker than across subsystems. The recipe-only set in `runs/main/` is more spread across subsystems.
 * Model output is non-deterministic: rerunning the model stage can select different tasks.
+
+
+## Real Harbor run (Harbor 0.25.0, Docker Desktop, 2026-12-06)
+
+`harbor run -p runs/final/tasks/<task> -a nop|oracle -k 1` on all five submitted tasks:
+
+| task | nop | oracle |
+|---|---|---|
+| exclusive-options | 0.0 | 1.0 |
+| exclude-selected-choice-completions | 0.0 | 1.0 |
+| choice-completion-descriptions | 0.0 | 1.0 |
+| merge-multiple-option-sources | 0.0 | 1.0 |
+| group-abbreviations | 0.0 | 1.0 |
+
+The first oracle run scored 0.0: the image lacked `less`, so 24 `test_echo_via_pager` tests regressed. Installing `less` in each task Dockerfile fixed it; all ten runs above are on the fixed images.

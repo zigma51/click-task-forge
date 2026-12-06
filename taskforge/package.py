@@ -14,7 +14,7 @@ REPO_URL = "https://github.com/pallets/click.git"
 
 DOCKERFILE = """FROM python:3.13-slim
 
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \\
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates less \\
     && rm -rf /var/lib/apt/lists/*
 
 # Starting repository: pallets/click pinned to the verified baseline commit (never modified by the factory).
