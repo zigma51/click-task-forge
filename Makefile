@@ -4,7 +4,11 @@ PY    ?= python
 
 all: run lint test
 
-run:
+$(CLICK)/.git:
+	git clone --quiet https://github.com/pallets/click.git $(CLICK)
+	git -C $(CLICK) checkout --quiet $(BASE)
+
+run: $(CLICK)/.git
 	$(PY) -m taskforge run --repo $(CLICK) --commit $(BASE) --out runs/main/tasks --python "$$(which $(PY))"
 	$(PY) -m taskforge.report runs/main/forge_report.json
 

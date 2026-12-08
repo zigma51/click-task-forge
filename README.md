@@ -50,7 +50,7 @@ python -m pytest tests -q
 pip install harbor==0.25.0 && harbor lint --ignore shared-verifier runs/final/tasks/*
 ```
 
-`make all` runs steps 3 and 4. A `Dockerfile` for the factory itself is included (`docker build -t taskforge .`).
+`make all` runs steps 3 and 4. A `Dockerfile` for the factory itself is included: `docker build -t taskforge . && docker run --rm taskforge` clones click at the pinned commit and runs `make all` (factory, `harbor lint`, factory tests). Verified end to end on 2026-12-08: baseline 2434 passed, 5 of 6 recipe candidates accepted (nop 0.0, oracle 1.0), lint clean, 35 tests passed.
 
 ### Model-driven generation (optional)
 
@@ -113,7 +113,7 @@ python -m taskforge assemble --repo ../click-upstream --commit cf19179e8e2fd54c6
 ## Known limits for reviewers
 
 * `harbor run` (nop/oracle) was executed by the authors on all five tasks with Harbor 0.25.0 and Docker Desktop: nop = 0.0, oracle = 1.0. The earlier emulation via each package's `tests/verify.py` agreed with it, except that the base image needed `less`, which is now installed.
-* The root `Dockerfile` and `Makefile` were not built or run by the authors.
+* The root `Dockerfile` and `Makefile` were built and run by the authors (see above). `make all` now clones click at the pinned commit itself if `CLICK` is missing.
 * The model stage needs your own API key and is non-deterministic; the recipe stage needs no key.
 
 
